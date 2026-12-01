@@ -706,4 +706,94 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("auto-detects and de-identifies HL7 C-CDA R2 XML while preserving OIDs, LOINC codes, and clinical vitals", () => {
+    const cdaXml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<ClinicalDocument xmlns="urn:hl7-org:v3">',
+      '  <templateId root="2.16.840.1.113883.10.20.22.1.1" extension="2015-08-01"/>',
+      "  <recordTarget><patientRole>",
+      '    <id root="2.16.840.1.113883.4.1" extension="123-45-6789"/>',
+      '    <id root="2.16.840.1.113883.19.5" extension="MRN-44901"/>',
+      "    <addr><streetAddressLine>450 Sutter St</streetAddressLine><city>Jackson</city><postalCode>83001</postalCode></addr>",
+      '    <telecom value="tel:+1-415-555-0192"/>',
+      "    <patient><name><given>Eleanor</given><family>Vance</family></name>",
+      '      <birthTime value="19320814"/>',
+      "    </patient>",
+      "  </patientRole></recordTarget>",
+      "  <componentOf><encompassingEncounter>",
+      '    <effectiveTime><low value="20260301"/><high value="20260305"/></effectiveTime>',
+      "  </encompassingEncounter></componentOf>",
+      "  <component><structuredBody><component><section>",
+      '    <code code="11502-2" codeSystem="2.16.840.1.113883.6.1"/>',
+      "    <text>Patient Eleanor Vance (SSN 123-45-6789) HbA1c 6.8% stable</text>",
+      '    <entry><observation><code code="4548-4" codeSystem="2.16.840.1.113883.6.1"/><value value="6.8" unit="%"/></observation></entry>',
+      "  </section></component></structuredBody></component>",
+      "</ClinicalDocument>",
+    ].join("\n");
+
+    expect(detectInputFormat(cdaXml)).toBe("cda");
+    const audit = scan(cdaXml, { profile: "hipaa" });
+    expect(audit.summary.format).toBe("cda");
+    expect(audit.findings.length).toBeGreaterThanOrEqual(8);
+
+    const shifted = deidentify(cdaXml, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "cda-unit-key",
+    });
+    expect(shifted.format).toBe("cda");
+    expect(shifted.output).toContain(
+      '<templateId root="2.16.840.1.113883.10.20.22.1.1" extension="2015-08-01"/>',
+    );
+    expect(shifted.output).toContain('code="11502-2"');
+    expect(shifted.output).toContain('<value value="6.8" unit="%"/>');
+    expect(shifted.output).toContain('<birthTime value="19000101"/>');
+    expect(shifted.output).toContain("<postalCode>00000</postalCode>");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("MRN-44901");
+    expect(shifted.output).not.toContain("Eleanor");
+    expect(shifted.output).not.toContain("Vance");
+    expect(shifted.output).not.toContain("415-555-0192");
+
+    // Preserve exact length-of-stay interval (March 1 -> March 5 = 4 days)
+    const lowMatch = shifted.output.match(/<low value="(\d{8})"\/>/);
+    const highMatch = shifted.output.match(/<high value="(\d{8})"\/>/);
+    const lowVal = lowMatch?.[1] ?? "";
+    const highVal = highMatch?.[1] ?? "";
+    expect(lowVal).toHaveLength(8);
+    expect(highVal).toHaveLength(8);
+    const lowMs = Date.UTC(
+      Number(lowVal.slice(0, 4)),
+      Number(lowVal.slice(4, 6)) - 1,
+      Number(lowVal.slice(6, 8)),
+    );
+    const highMs = Date.UTC(
+      Number(highVal.slice(0, 4)),
+      Number(highVal.slice(4, 6)) - 1,
+      Number(highVal.slice(6, 8)),
+    );
+    expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
+
+    expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
+    expect(APP_VERSION).toBe("0.6.0");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
+    try {
+      const inFile = path.join(tmpDir, "summary.ccda");
+      const outFile = path.join(tmpDir, "summary.safe.ccda");
+      fs.writeFileSync(inFile, cdaXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--profile", "hipaa", "--mode", "redact", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("Eleanor");
+      expect(written).toContain('<value value="6.8" unit="%"/>');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -1,3 +1,4 @@
+import { isCdaXml } from "./cda.js";
 import {
   generalizeHipaaZip,
   isValidDea,
@@ -527,6 +528,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
       trimmed.includes("<NOIDUNGFILE"))
   ) {
     return "vn-xml";
+  }
+  if (isCdaXml(trimmed)) {
+    return "cda";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

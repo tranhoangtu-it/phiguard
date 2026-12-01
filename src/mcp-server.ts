@@ -39,7 +39,7 @@ export const MCP_TOOLS = [
         },
         format: {
           type: "string",
-          enum: ["auto", "text", "fhir", "fhir-ndjson", "hl7v2", "vn-xml", "csv"],
+          enum: ["auto", "text", "fhir", "fhir-ndjson", "hl7v2", "cda", "vn-xml", "csv"],
           description: "Input format override (default: auto)",
         },
       },
@@ -49,7 +49,7 @@ export const MCP_TOOLS = [
   {
     name: "phiguard_deidentify",
     description:
-      "De-identify or pseudonymize clinical payloads (FHIR R4/R5 preserving References, HL7v2, VN XML4750 incl. Base64 NOIDUNGFILE, or text) and return a signed TokenVault.",
+      "De-identify or pseudonymize clinical payloads (FHIR R4/R5 preserving References, HL7v2, HL7 C-CDA XML, VN XML4750 incl. Base64 NOIDUNGFILE, CSV/TSV, or text) and return a signed TokenVault.",
     inputSchema: {
       type: "object",
       properties: {
@@ -58,7 +58,7 @@ export const MCP_TOOLS = [
         mode: { type: "string", enum: ["redact", "pseudonymize", "date-shift"] },
         format: {
           type: "string",
-          enum: ["auto", "text", "fhir", "fhir-ndjson", "hl7v2", "vn-xml", "csv"],
+          enum: ["auto", "text", "fhir", "fhir-ndjson", "hl7v2", "cda", "vn-xml", "csv"],
         },
         secret: {
           type: "string",

@@ -2,7 +2,15 @@ export type JurisdictionProfile = "hipaa" | "vn-byt" | "jp-appi" | "all";
 
 export type DeidentifyMode = "redact" | "pseudonymize" | "date-shift";
 
-export type InputFormat = "auto" | "text" | "fhir" | "fhir-ndjson" | "hl7v2" | "vn-xml" | "csv";
+export type InputFormat =
+  | "auto"
+  | "text"
+  | "fhir"
+  | "fhir-ndjson"
+  | "hl7v2"
+  | "vn-xml"
+  | "cda"
+  | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 

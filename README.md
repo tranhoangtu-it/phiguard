@@ -74,6 +74,9 @@ npx phiguard clean bulk-export.ndjson --profile hipaa --mode pseudonymize -o bul
 # Clean clinical EHR CSV/TSV exports while preserving numeric vitals/labs & per-patient date intervals
 npx phiguard clean patient-cohort.csv --profile hipaa --mode date-shift -o patient-cohort.safe.csv
 
+# Clean HL7 C-CDA / CDA R2 clinical documents preserving LOINC codes & template OIDs
+npx phiguard clean discharge-summary.ccda --profile hipaa --mode date-shift -o discharge-summary.safe.ccda
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

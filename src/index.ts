@@ -1,3 +1,4 @@
+import { isCdaXml, processCdaXml } from "./cda.js";
 import { isClinicalCsv, processClinicalCsv } from "./csv.js";
 import { deriveShiftDays } from "./date-shift.js";
 import {
@@ -26,7 +27,7 @@ import { TokenVault, reidentifyText } from "./vault.js";
 import { processVnXml4750 } from "./vn-xml4750.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.6.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -44,6 +45,7 @@ export {
 export { validateFhirHipaa } from "./fhir.js";
 export { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
 export { isClinicalCsv, processClinicalCsv } from "./csv.js";
+export { isCdaXml, processCdaXml } from "./cda.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -101,6 +103,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "vn-xml") {
     const res = processVnXml4750(input, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "cda") {
+    const res = processCdaXml(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,
