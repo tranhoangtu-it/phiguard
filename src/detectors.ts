@@ -8,6 +8,7 @@ import {
   isValidVietnamBhyt,
   isValidVietnamCccd,
 } from "./checksums.js";
+import { isClinicalCsv } from "./csv.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isFhirNdjson } from "./ndjson.js";
 import type {
@@ -526,6 +527,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
       trimmed.includes("<NOIDUNGFILE"))
   ) {
     return "vn-xml";
+  }
+  if (isClinicalCsv(trimmed)) {
+    return "csv";
   }
   return "text";
 }

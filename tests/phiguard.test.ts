@@ -649,4 +649,61 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("auto-detects and de-identifies clinical CSV/TSV EHR cohorts while preserving numeric columns", () => {
+    const csvInput = [
+      "patient_id,patient_name,dob,admission_date,heart_rate,bmi,notes",
+      'PAT-100,"Doe, Jane M.",1980-03-15,2026-04-01,78,22.4,"Follow-up for Jane Doe (SSN 123-45-6789)"',
+      'PAT-100,"Doe, Jane M.",1980-03-15,2026-04-11,81,22.5,"Discharged in stable condition"',
+      "PAT-200,Nguyen Van An,1930-01-10,2026-05-02,64,24.1,Normal ECG",
+    ].join("\n");
+
+    const audit = scan(csvInput, { profile: "hipaa" });
+    expect(audit.summary.format).toBe("csv");
+    expect(audit.findings.length).toBeGreaterThanOrEqual(7);
+
+    const shifted = deidentify(csvInput, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "csv-cohort-key",
+    });
+    expect(shifted.format).toBe("csv");
+    expect(shifted.output).not.toContain("Doe, Jane M.");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).toContain(",78,22.4,");
+    expect(shifted.output).toContain(",81,22.5,");
+    expect(shifted.output).toContain(",1900,");
+
+    const lines = shifted.output.trim().split("\n");
+    expect(lines).toHaveLength(4);
+    const colsRow1 = lines[1]?.split(",") ?? [];
+    const colsRow2 = lines[2]?.split(",") ?? [];
+    expect(colsRow1[0]).toBe(colsRow2[0]);
+    const adm1 = new Date(colsRow1[3] ?? "").getTime();
+    const adm2 = new Date(colsRow2[3] ?? "").getTime();
+    expect(Math.round((adm2 - adm1) / 86_400_000)).toBe(10);
+
+    const tsvInput = "mrn\tfull_name\tsys_bp\nMRN-901\tAlice Smith\t118\n";
+    const tsvClean = deidentify(tsvInput, { profile: "hipaa", mode: "redact" });
+    expect(tsvClean.format).toBe("csv");
+    expect(tsvClean.output).toContain("\t[REDACTED_PATIENT]\t118\n");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-csv-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.csv");
+      const outFile = path.join(tmpDir, "cohort.safe.csv");
+      fs.writeFileSync(inFile, csvInput, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--format", "csv", "--profile", "hipaa", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain(",78,22.4,");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
