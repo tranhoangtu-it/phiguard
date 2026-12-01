@@ -25,7 +25,7 @@ import { TokenVault, reidentifyText } from "./vault.js";
 import { processVnXml4750 } from "./vn-xml4750.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.4.0";
 
 export * from "./types.js";
 export * from "./checksums.js";

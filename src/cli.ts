@@ -54,9 +54,10 @@ function printHelp(): void {
   console.log(`phiguard v${APP_VERSION} — Zero-dependency Clinical PHI De-identification, FHIR/HL7v2/VN-XML4750 Guardrail & MCP Server
 
 Usage:
-  phiguard scan [path...]       Audit files/directories for unredacted PHI (0 network calls)
-  phiguard clean <file>         De-identify or pseudonymize clinical text/FHIR/HL7v2/VN-XML
-  phiguard reidentify <file>    Restore pseudonymized text from --vault <vault.json>
+  phiguard scan [path...]         Audit files/directories for unredacted PHI (0 network calls)
+  phiguard clean <file>           De-identify or pseudonymize clinical text/FHIR/HL7v2/VN-XML
+  phiguard clean-dir <in-dir>     Batch-deidentify a folder of clinical files sharing one TokenVault
+  phiguard reidentify <file>      Restore pseudonymized text from --vault <vault.json>
   phiguard validate <file>      Validate FHIR R4/R5 structure + HIPAA Safe Harbor compliance
   phiguard guard <install|status> Install git pre-commit, Claude PreToolUse & .mcp.json guards
   phiguard guard-check          Stdin Claude Code PreToolUse hook evaluator (exits 2 on PHI)
@@ -164,6 +165,7 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
   const knownCommands = new Set([
     "scan",
     "clean",
+    "clean-dir",
     "reidentify",
     "validate",
     "guard",
@@ -334,6 +336,91 @@ function main(): void {
       writeOut(outputPath, restored);
     } else {
       process.stdout.write(restored);
+    }
+    return;
+  }
+
+  if (command === "clean-dir") {
+    const inputDir = positionals[0];
+    if (!inputDir) {
+      console.error(
+        "Usage: phiguard clean-dir <input-dir> [-o <output-dir>] [--profile all|hipaa|vn-byt|jp-appi] [--mode pseudonymize|redact|date-shift] [--vault <vault.json>] [--vault-out <vault.json>] [--json]",
+      );
+      process.exit(1);
+    }
+    const absIn = path.resolve(inputDir);
+    const absOut = path.resolve(outputPath ?? `${absIn}-safe`);
+    const filePaths = collectFilesRecursive(absIn);
+    if (filePaths.length === 0) {
+      console.error(`No scannable clinical files found in ${inputDir}`);
+      process.exit(1);
+    }
+
+    let runningVault =
+      typeof flags.vault === "string"
+        ? (JSON.parse(fs.readFileSync(path.resolve(flags.vault), "utf-8")) as TokenVaultData)
+        : undefined;
+    let totalFindings = 0;
+    let changedFiles = 0;
+    const cleanedEntries: Array<{
+      file: string;
+      format: string;
+      changed: boolean;
+      findings: number;
+      scoreBefore: number;
+    }> = [];
+
+    for (const absFile of filePaths) {
+      const rel = path.relative(absIn, absFile) || path.basename(absFile);
+      const raw = fs.readFileSync(absFile, "utf-8");
+      const res = deidentify(raw, {
+        profile,
+        mode,
+        format,
+        secret,
+        vault: runningVault,
+      });
+      runningVault = res.vault;
+      totalFindings += res.findings.length;
+      if (res.changed) changedFiles += 1;
+
+      const outTarget = path.join(absOut, rel);
+      writeOut(outTarget, res.output);
+      cleanedEntries.push({
+        file: rel,
+        format: res.format,
+        changed: res.changed,
+        findings: res.findings.length,
+        scoreBefore: res.summary.score,
+      });
+    }
+
+    if (typeof flags["vault-out"] === "string" && runningVault) {
+      writeOut(flags["vault-out"], `${JSON.stringify(runningVault, null, 2)}\n`);
+    }
+
+    if (flags.json) {
+      console.log(
+        JSON.stringify(
+          {
+            profile,
+            mode,
+            inputDir: absIn,
+            outputDir: absOut,
+            filesCleaned: cleanedEntries.length,
+            changedFiles,
+            totalFindings,
+            files: cleanedEntries,
+            vault: runningVault,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(
+        `phiguard clean-dir: files=${cleanedEntries.length}, changed=${changedFiles}, findings=${totalFindings} -> ${absOut}`,
+      );
     }
     return;
   }

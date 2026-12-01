@@ -261,6 +261,60 @@ describe("phiguard FHIR R4 Bundle AST, HL7 v2.x & Vietnam MOH QD 4750 XML", () =
     expect(after.summary.grade).toBe("A+");
   });
 
+  it("scrubs Base64 clinical Attachment.data in FHIR DocumentReference while preserving binary attachments", () => {
+    const notePayload = "Patient: Lucas Bennett | SSN: 123-45-6789 | Phone: (415) 555-0198";
+    const hl7Payload =
+      "MSH|^~\\&|EHR|HOSP|LAB|CENTRAL|202605011200||ORU^R01|M1|P|2.5\nPID|1||MRN-7712||Bennett^Lucas||19850109|M|||12 Oak St^^Austin^TX^78701||512-555-0199|||||ACCT-1|123-45-6789";
+    const docRef = JSON.stringify({
+      resourceType: "DocumentReference",
+      id: "doc-att-1",
+      status: "current",
+      subject: { reference: "Patient/pat-att-1", display: "Lucas Bennett" },
+      content: [
+        {
+          attachment: {
+            contentType: "text/plain",
+            data: utf8ToBase64(notePayload),
+          },
+        },
+        {
+          attachment: {
+            contentType: "application/hl7-v2",
+            data: utf8ToBase64(hl7Payload),
+          },
+        },
+        {
+          attachment: {
+            contentType: "image/png",
+            data: "iVBORw0KGgo=",
+          },
+        },
+      ],
+    });
+
+    const beforeVal = validateFhirHipaa(docRef, "hipaa");
+    expect(beforeVal.hipaaCompliant).toBe(false);
+    expect(beforeVal.issues.some((i) => i.code === "unredacted-attachment-data")).toBe(true);
+
+    const res = deidentify(docRef, { profile: "hipaa", mode: "pseudonymize", secret: "att-key" });
+    const parsed = JSON.parse(res.output) as {
+      content: Array<{ attachment: { contentType: string; data: string } }>;
+    };
+    const decodedNote = base64ToUtf8(parsed.content[0]?.attachment.data ?? "");
+    const decodedHl7 = base64ToUtf8(parsed.content[1]?.attachment.data ?? "");
+    expect(decodedNote).not.toContain("Lucas Bennett");
+    expect(decodedNote).not.toContain("123-45-6789");
+    expect(decodedNote).toContain("[PATIENT_01]");
+    expect(decodedHl7).not.toContain("Bennett^Lucas");
+    expect(decodedHl7).not.toContain("123-45-6789");
+    expect(parsed.content[2]?.attachment.data).toBe("iVBORw0KGgo=");
+
+    const afterVal = validateFhirHipaa(res.output, "hipaa");
+    expect(afterVal.hipaaCompliant).toBe(true);
+    expect(afterVal.score).toBe(100);
+    expect(afterVal.grade).toBe("A+");
+  });
+
   it("de-identifies HL7 v2.5 ADT^A01 while preserving MSH encoding delimiters and segment field alignment", () => {
     const hl7 = getPreset("hl7v2");
     expect(detectInputFormat(hl7)).toBe("hl7v2");
@@ -508,6 +562,39 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       ) as { filesScanned: number; files: Array<{ summary: { format: string } }> };
       expect(dirScan.filesScanned).toBe(1);
       expect(dirScan.files[0]?.summary.format).toBe("fhir-ndjson");
+
+      const cleanDirIn = path.join(tmpDir, "notes-in");
+      const cleanDirOut = path.join(tmpDir, "notes-safe");
+      const cleanVault = path.join(tmpDir, "notes-vault.json");
+      fs.mkdirSync(cleanDirIn, { recursive: true });
+      fs.writeFileSync(path.join(cleanDirIn, "a.txt"), "Patient: Clara Oswald\nSSN: 123-45-6789\n");
+      fs.writeFileSync(path.join(cleanDirIn, "b.txt"), "Follow-up for Patient: Clara Oswald.\n");
+
+      const batchSummary = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [
+            cliPath,
+            "clean-dir",
+            cleanDirIn,
+            "-o",
+            cleanDirOut,
+            "--profile",
+            "hipaa",
+            "--secret",
+            "batch-sec",
+            "--vault-out",
+            cleanVault,
+            "--json",
+          ],
+          { encoding: "utf-8" },
+        ),
+      ) as { filesCleaned: number; totalFindings: number };
+      expect(batchSummary.filesCleaned).toBe(2);
+      expect(batchSummary.totalFindings).toBeGreaterThanOrEqual(3);
+      expect(fs.readFileSync(path.join(cleanDirOut, "a.txt"), "utf-8")).toContain("[PATIENT_01]");
+      expect(fs.readFileSync(path.join(cleanDirOut, "b.txt"), "utf-8")).toContain("[PATIENT_01]");
+      expect(fs.existsSync(cleanVault)).toBe(true);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

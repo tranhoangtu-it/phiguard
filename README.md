@@ -40,7 +40,7 @@ Healthcare engineering teams adopting AI agents and building EHR/HIS pipelines h
 | Capability | US HIPAA Safe Harbor | Vietnam MOH QĐ 130/4750 | Japan APPI / JP-Core |
 |---|---|---|---|
 | **Checksums & Formats** | SSN, NPI (`80840` Luhn), DEA check-digit, Medicare MBI, 17 ZIP-3 regions | 15-char BHYT (42 prefixes), 12-digit CCCD (`001–096`), `+84`/VN phone, `XML1–XML15` + Base64 `<NOIDUNGFILE>` | 12-digit MyNumber (`個人番号` Mod-11), postal `〒`, JP phone, `患者氏名` / `カルテ番号` |
-| **FHIR R4/R5 AST & Bulk NDJSON** | Consistent `id`/`Reference` rewriting (JSON Bundles & `.ndjson` `$export` streams), `text.div` XHTML scrubbing, `meta.security`, `age > 89 -> 1900` | BHYT/CCCD identifiers, localized clinic labels & narrative scrubbing | `JP-Core` patient/practitioner names, Karte IDs, `MyNumber` identifiers |
+| **FHIR R4/R5 AST & Bulk NDJSON** | Consistent `id`/`Reference` rewriting (JSON Bundles & `.ndjson` `$export` streams), `text.div` XHTML & Base64 `Attachment.data` scrubbing, `meta.security`, `age > 89 -> 1900` | BHYT/CCCD identifiers, localized clinic labels & narrative scrubbing | `JP-Core` patient/practitioner names, Karte IDs, `MyNumber` identifiers |
 | **HL7 v2.x (`ADT`/`ORU`)** | Preserves `MSH` delimiters; scrubs `PID`, `NK1`, `GT1`, `IN1`, `PV1`, `OBR`, `OBX`, `NTE` | Free-text Vietnamese PHI inside `OBX-5` / `NTE-3` | Free-text Japanese PHI inside `OBX-5` / `NTE-3` |
 | **De-identification Modes** | `redact`, `pseudonymize` (HMAC-SHA256 `TokenVault`), `date-shift` (exact interval preservation) | Same + round-trip Base64 XML preservation | Same + consistent entity tokens |
 | **CI/CD & AI Agent Integration** | SARIF 2.1.0, Markdown, JUnit XML, JSON, `--fail-on`, `--min-score`, GitHub Action `@v1`, Stdio MCP Server | Same | Same |
@@ -71,6 +71,9 @@ npx phiguard reidentify patient-bundle.safe.json --vault vault.json --secret "$V
 # Clean FHIR Bulk Data ($export .ndjson) preserving cross-line Patient/Encounter references
 npx phiguard clean bulk-export.ndjson --profile hipaa --mode pseudonymize -o bulk-export.safe.ndjson
 
+# Batch-deidentify an entire directory of clinical files sharing a single TokenVault
+npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
+
 # Validate FHIR R4 structural referential integrity + HIPAA Safe Harbor compliance
 npx phiguard validate patient-bundle.safe.json --profile hipaa
 
@@ -86,10 +89,11 @@ npx phiguard scan ./fixtures --badge
 
 ---
 
-## Preventative Hooks (`phiguard guard`)
+## Preventative Hooks (`phiguard guard` & `.pre-commit-hooks.yaml`)
 
 Stop unredacted PHI before it enters git history or an AI coding assistant transcript:
 
+- **Pre-commit Framework (`.pre-commit-hooks.yaml`)** — supports `repo: https://github.com/tranhoangtu-it/phiguard` (`phiguard` and `phiguard-hipaa` hooks).
 - **Git `pre-commit` Hook** — runs `npx --no-install phiguard scan --staged --fail-on high` automatically on staged clinical fixtures, JSON, HL7, and XML files.
 - **Claude Code `PreToolUse` Hook (`phiguard guard-check`)** — evaluates `Read|Edit|Write|MultiEdit|Bash` payloads on stdin and exits with code `2` if high/critical unredacted PHI is present.
 - **`.mcp.json` Registration** — configures the stdio `phiguard` MCP server alongside existing servers without overwriting them.

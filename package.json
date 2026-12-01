@@ -1,6 +1,6 @@
 {
   "name": "phiguard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-dependency PHI de-identification, HIPAA Safe Harbor / Vietnam QD 4750 / Japan APPI compliance guardrails & MCP server for FHIR R4, HL7v2, and clinical AI.",
   "type": "module",
   "license": "MIT",

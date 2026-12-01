@@ -1,0 +1,13 @@
+- id: phiguard
+  name: phiguard offline PHI scan
+  description: Audit staged clinical notes, HL7 FHIR JSON/NDJSON, HL7 v2, and VN QD 4750 XML for unredacted PHI
+  entry: phiguard scan --staged --fail-on high
+  language: node
+  pass_filenames: false
+
+- id: phiguard-hipaa
+  name: phiguard HIPAA Safe Harbor gate
+  description: Enforce strict US HIPAA Safe Harbor PHI checks across staged files
+  entry: phiguard scan --staged --profile hipaa --fail-on high
+  language: node
+  pass_filenames: false

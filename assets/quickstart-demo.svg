@@ -3,11 +3,11 @@
   <circle cx="24" cy="22" r="6" fill="#ef4444" />
   <circle cx="44" cy="22" r="6" fill="#f59e0b" />
   <circle cx="64" cy="22" r="6" fill="#10b981" />
-  <text x="92" y="27" fill="#8b9bb0" font-family="ui-monospace,Consolas,monospace" font-size="13">phiguard v0.3.0 — 0 deps · 100% offline · HIPAA + VN QĐ 4750 + JP APPI</text>
+  <text x="92" y="27" fill="#8b9bb0" font-family="ui-monospace,Consolas,monospace" font-size="13">phiguard v0.4.0 — 0 deps · 100% offline · HIPAA + VN QĐ 4750 + JP APPI</text>
   <line x1="0" y1="42" x2="840" y2="42" stroke="#1e2d3d" stroke-width="1" />
 
   <text x="24" y="74" fill="#10b981" font-family="ui-monospace,Consolas,monospace" font-size="14">$ npx phiguard scan ./clinical-fixtures --profile all --fail-on high</text>
-  <text x="24" y="102" fill="#e6edf3" font-family="ui-monospace,Consolas,monospace" font-size="13">phiguard v0.3.0 | Profile: all | Score: 24/100 (F) | Findings: 18</text>
+  <text x="24" y="102" fill="#e6edf3" font-family="ui-monospace,Consolas,monospace" font-size="13">phiguard v0.4.0 | Profile: all | Score: 24/100 (F) | Findings: 18</text>
   <text x="24" y="128" fill="#ef4444" font-family="ui-monospace,Consolas,monospace" font-size="13">  [CRITICAL] bundle.json:1      fhir-patient-name      (Ele***nce)     45 CFR §164.514(b)(2)(i)(A)</text>
   <text x="24" y="150" fill="#ef4444" font-family="ui-monospace,Consolas,monospace" font-size="13">  [CRITICAL] bhyt_4750.xml:9    vn-xml-ma_the_bhyt     (DN4***678)     QĐ 130/QĐ-BYT &amp; QĐ 4750/QĐ-BYT</text>
   <text x="24" y="172" fill="#ef4444" font-family="ui-monospace,Consolas,monospace" font-size="13">  [CRITICAL] jp_karte.txt:5     jp-mynumber            (123***018)     Japan APPI (Mod-11 Verified)</text>

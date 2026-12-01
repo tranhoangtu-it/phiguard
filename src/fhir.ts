@@ -1,7 +1,8 @@
 import { generalizeHipaaZip } from "./checksums.js";
-import { shortPseudonymHash } from "./crypto-lite.js";
+import { base64ToUtf8, shortPseudonymHash, utf8ToBase64 } from "./crypto-lite.js";
 import { deriveShiftDays, shiftIsoDate } from "./date-shift.js";
 import { maskPhiValue, scanAndDeidentifyText, scanPlainText } from "./detectors.js";
+import { processHl7v2 } from "./hl7v2.js";
 import type {
   DeidentifyMode,
   FhirValidationIssue,
@@ -29,6 +30,8 @@ const RESOURCE_PREFIX: Record<string, string> = {
   DocumentReference: "doc",
 };
 
+const SCRUBBABLE_ATTACHMENT_TYPE_RE = /^(text\/|application\/(?:fhir|hl7-v2|xml|json))/i;
+
 const TEXT_DATE_KEYS = new Set([
   "effectiveDateTime",
   "issued",
@@ -40,6 +43,62 @@ const TEXT_DATE_KEYS = new Set([
   "occurrenceDateTime",
   "created",
 ]);
+
+function scrubTextAttachmentData(
+  obj: Record<string, unknown>,
+  ctx: FhirDeidentifyContext,
+  findings: PhiFinding[],
+  path: string,
+): boolean {
+  if (
+    typeof obj.contentType !== "string" ||
+    typeof obj.data !== "string" ||
+    obj.data.trim().length === 0 ||
+    !SCRUBBABLE_ATTACHMENT_TYPE_RE.test(obj.contentType.trim())
+  ) {
+    return false;
+  }
+  try {
+    const decoded = base64ToUtf8(obj.data.trim());
+    let innerOut = decoded;
+    let innerFindings: PhiFinding[];
+    if (decoded.trimStart().startsWith("MSH|")) {
+      const hl7Res = processHl7v2(decoded, ctx.profile, ctx.mode, ctx.secret, ctx.vault, {
+        shiftDays: ctx.shiftDays,
+        referenceYear: ctx.referenceYear,
+        capAgeOver89: ctx.capAgeOver89,
+      });
+      innerOut = hl7Res.output;
+      innerFindings = hl7Res.findings;
+    } else {
+      const txtRes = scanAndDeidentifyText(
+        decoded,
+        {
+          profile: ctx.profile,
+          mode: ctx.mode,
+          vault: ctx.vault,
+          shiftDays: ctx.shiftDays,
+          referenceYear: ctx.referenceYear,
+          capAgeOver89: ctx.capAgeOver89,
+        },
+        `${path}.data`,
+      );
+      innerOut = txtRes.output;
+      innerFindings = txtRes.findings;
+    }
+    if (innerFindings.length > 0) {
+      for (const f of innerFindings) {
+        findings.push({ ...f, fieldPath: `${path}.data` });
+      }
+      if (innerOut !== decoded) {
+        obj.data = utf8ToBase64(innerOut);
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface FhirDeidentifyContext {
   profile: JurisdictionProfile;
@@ -596,6 +655,8 @@ function deidentifyResourceNode(
     obj.conclusion = scrubNarrativeXhtml(obj.conclusion, ctx, findings, `${path}.conclusion`);
   }
 
+  const attachmentHandled = scrubTextAttachmentData(obj, ctx, findings, path);
+
   for (const key of Object.keys(obj)) {
     if (
       key === "resourceType" ||
@@ -608,6 +669,7 @@ function deidentifyResourceNode(
       key === "period" ||
       key === "text" ||
       key === "conclusion" ||
+      (attachmentHandled && (key === "data" || key === "contentType")) ||
       TEXT_DATE_KEYS.has(key)
     ) {
       continue;
@@ -854,6 +916,41 @@ export function validateFhirHipaa(
         });
       }
     }
+
+    const checkAttachments = (node: unknown, p: string) => {
+      if (Array.isArray(node)) {
+        node.forEach((v, idx) => checkAttachments(v, `${p}[${idx}]`));
+        return;
+      }
+      if (!node || typeof node !== "object") return;
+      const rec = node as Record<string, unknown>;
+      if (
+        typeof rec.contentType === "string" &&
+        typeof rec.data === "string" &&
+        rec.data.trim().length > 0 &&
+        SCRUBBABLE_ATTACHMENT_TYPE_RE.test(rec.contentType.trim())
+      ) {
+        try {
+          const decoded = base64ToUtf8(rec.data.trim());
+          const innerScan = scanPlainText(decoded, profile, "fhir");
+          if (innerScan.summary.totalFindings > 0) {
+            issues.push({
+              severity: "high",
+              code: "unredacted-attachment-data",
+              path: `${p}.data`,
+              message: `FHIR Attachment.data (${rec.contentType}) contains ${innerScan.summary.totalFindings} unredacted PHI span(s).`,
+              regulationRef: "45 CFR §164.514(b)(2)",
+            });
+          }
+        } catch {
+          // Ignore malformed base64
+        }
+      }
+      for (const k of Object.keys(rec)) {
+        checkAttachments(rec[k], `${p}.${k}`);
+      }
+    };
+    checkAttachments(res, basePath);
   };
 
   for (const { res, path } of resources) {
