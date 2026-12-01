@@ -8,6 +8,7 @@ import {
 } from "./detectors.js";
 import { processFhirJson } from "./fhir.js";
 import { processHl7v2 } from "./hl7v2.js";
+import { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
 import type {
   DeidentifyOptions,
   DeidentifyResult,
@@ -24,7 +25,7 @@ import { TokenVault, reidentifyText } from "./vault.js";
 import { processVnXml4750 } from "./vn-xml4750.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -40,6 +41,7 @@ export {
   summarizeFindings,
 } from "./detectors.js";
 export { validateFhirHipaa } from "./fhir.js";
+export { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -70,6 +72,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
 
   if (format === "fhir") {
     const res = processFhirJson(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "fhir-ndjson") {
+    const res = processFhirNdjson(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

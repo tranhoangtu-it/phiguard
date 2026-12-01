@@ -194,6 +194,73 @@ describe("phiguard FHIR R4 Bundle AST, HL7 v2.x & Vietnam MOH QD 4750 XML", () =
     expect(valAfter.grade).toBe("A+");
   });
 
+  it("de-identifies HL7 FHIR Bulk Data NDJSON while rewriting cross-line references cleanly", () => {
+    const bulkNdjson = [
+      JSON.stringify({
+        resourceType: "Patient",
+        id: "pat-bulk-1",
+        name: [{ family: "Nguyen", given: ["An"] }],
+        identifier: [{ system: "http://hl7.org/fhir/sid/us-ssn", value: "123-45-6789" }],
+        birthDate: "1982-04-12",
+        address: [{ postalCode: "83001" }],
+      }),
+      JSON.stringify({
+        resourceType: "Encounter",
+        id: "enc-bulk-1",
+        status: "finished",
+        subject: { reference: "Patient/pat-bulk-1", display: "An Nguyen" },
+        period: { start: "2026-04-01T08:00:00Z", end: "2026-04-03T11:30:00Z" },
+      }),
+      JSON.stringify({
+        resourceType: "Observation",
+        id: "obs-bulk-1",
+        status: "final",
+        subject: { reference: "Patient/pat-bulk-1" },
+        encounter: { reference: "Encounter/enc-bulk-1" },
+        effectiveDateTime: "2026-04-02T09:15:00Z",
+      }),
+    ].join("\n");
+
+    expect(detectInputFormat(bulkNdjson)).toBe("fhir-ndjson");
+    const res = deidentify(bulkNdjson, {
+      profile: "hipaa",
+      mode: "pseudonymize",
+      secret: "ndjson-secret",
+    });
+    expect(res.format).toBe("fhir-ndjson");
+
+    const lines = res.output.trim().split("\n");
+    expect(lines).toHaveLength(3);
+
+    const pat = JSON.parse(lines[0] ?? "{}") as {
+      id: string;
+      birthDate: string;
+      address: Array<{ postalCode: string }>;
+    };
+    const enc = JSON.parse(lines[1] ?? "{}") as {
+      id: string;
+      subject: { reference: string };
+    };
+    const obs = JSON.parse(lines[2] ?? "{}") as {
+      subject: { reference: string };
+      encounter: { reference: string };
+    };
+
+    expect(pat.id).toMatch(/^pat-/);
+    expect(pat.birthDate).toBe("1982");
+    expect(pat.address[0]?.postalCode).toBe("00000");
+    expect(enc.id).toMatch(/^enc-/);
+    expect(enc.subject.reference).toBe(`Patient/${pat.id}`);
+    expect(obs.subject.reference).toBe(`Patient/${pat.id}`);
+    expect(obs.encounter.reference).toBe(`Encounter/${enc.id}`);
+
+    const after = scan(res.output, { profile: "hipaa" });
+    expect(after.format).toBe("fhir-ndjson");
+    expect(after.summary.totalFindings).toBe(0);
+    expect(after.summary.score).toBe(100);
+    expect(after.summary.grade).toBe("A+");
+  });
+
   it("de-identifies HL7 v2.5 ADT^A01 while preserving MSH encoding delimiters and segment field alignment", () => {
     const hl7 = getPreset("hl7v2");
     expect(detectInputFormat(hl7)).toBe("hl7v2");
@@ -409,6 +476,38 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
         { encoding: "utf-8" },
       );
       expect(badgeOut).toContain("PHI_Safe-100%2F100_hipaa-10B981");
+
+      const ndjsonDir = path.join(tmpDir, "bulk-ndjson");
+      fs.mkdirSync(ndjsonDir, { recursive: true });
+      const ndjsonPath = path.join(ndjsonDir, "Patient.ndjson");
+      fs.writeFileSync(
+        ndjsonPath,
+        [
+          JSON.stringify({
+            resourceType: "Patient",
+            id: "pat-cli-1",
+            name: [{ family: "Tran", given: ["Minh"] }],
+            birthDate: "1990-02-03",
+          }),
+          JSON.stringify({
+            resourceType: "Encounter",
+            id: "enc-cli-1",
+            subject: { reference: "Patient/pat-cli-1" },
+          }),
+        ].join("\n"),
+        "utf-8",
+      );
+      const dirScan = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [cliPath, "scan", ndjsonDir, "--profile", "hipaa", "--json"],
+          {
+            encoding: "utf-8",
+          },
+        ),
+      ) as { filesScanned: number; files: Array<{ summary: { format: string } }> };
+      expect(dirScan.filesScanned).toBe(1);
+      expect(dirScan.files[0]?.summary.format).toBe("fhir-ndjson");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

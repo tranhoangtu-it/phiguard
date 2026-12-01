@@ -30,6 +30,7 @@ import type {
 const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "coverage", ".venv", "__pycache__"]);
 const SCANNABLE_EXTS = new Set([
   ".json",
+  ".ndjson",
   ".hl7",
   ".xml",
   ".txt",
@@ -65,7 +66,7 @@ Usage:
 Options:
   --profile <hipaa|vn-byt|jp-appi|all>   Jurisdiction compliance profile (default: all)
   --mode <redact|pseudonymize|date-shift> Transformation mode for 'clean' (default: pseudonymize)
-  --format <auto|text|fhir|hl7v2|vn-xml> Override auto-detected format
+  --format <auto|text|fhir|fhir-ndjson|hl7v2|vn-xml> Override auto-detected format
   --secret <key>                         HMAC key for deterministic shifts & vault signing
   --vault <path>                         TokenVault JSON path (for clean reuse / reidentify)
   --vault-out <path>                     Write generated TokenVault JSON to disk

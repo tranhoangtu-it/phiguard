@@ -18,13 +18,13 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "phiguard",
-    "softwareVersion": "0.2.0",
+    "softwareVersion": "0.3.0",
     "applicationCategory": "SecurityApplication",
     "operatingSystem": "Windows, macOS, Linux",
     "url": "https://tranhoangtu-it.github.io/phiguard/",
     "codeRepository": "https://github.com/tranhoangtu-it/phiguard",
     "license": "https://opensource.org/licenses/MIT",
-    "description": "Zero-dependency PHI de-identification, pseudonymization, Git/Claude Code pre-tool guardrails, and MCP server for HL7 FHIR R4/R5, HL7 v2.x, Vietnam MOH QD 4750 XML, and Japan APPI."
+    "description": "Zero-dependency PHI de-identification, pseudonymization, Git/Claude Code pre-tool guardrails, and MCP server for HL7 FHIR R4/R5 JSON & Bulk $export NDJSON, HL7 v2.x, Vietnam MOH QD 4750 XML, and Japan APPI."
   }
   </script>
   <style>
@@ -124,7 +124,7 @@
         <button id="copyBadgeBtn" type="button">Copy PHI-Safe Badge</button>
         <button id="copyGuardBtn" type="button">Copy <code>guard install</code></button>
         <a href="https://github.com/tranhoangtu-it/phiguard" target="_blank" rel="noopener">GitHub Repo</a>
-        <span class="badge" id="verBadge">v0.2.0</span>
+        <span class="badge" id="verBadge">v0.3.0</span>
       </div>
     </header>
 
@@ -167,7 +167,7 @@
 
     <div class="grid">
       <div class="card">
-        <div class="card-hd"><span>Clinical Input (FHIR R4 / HL7v2 / VN XML 4750 / Text)</span><span id="inBytes" style="color:var(--muted)">0 B</span></div>
+        <div class="card-hd"><span>Clinical Input (FHIR R4 / Bulk NDJSON / HL7v2 / VN XML 4750 / Text)</span><span id="inBytes" style="color:var(--muted)">0 B</span></div>
         <textarea id="inputArea" spellcheck="false"></textarea>
       </div>
       <div class="card">

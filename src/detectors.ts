@@ -9,6 +9,7 @@ import {
   isValidVietnamCccd,
 } from "./checksums.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
+import { isFhirNdjson } from "./ndjson.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -512,7 +513,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
         return "fhir";
       }
     } catch {
-      // Fall through to text
+      if (isFhirNdjson(trimmed)) {
+        return "fhir-ndjson";
+      }
     }
   }
   if (

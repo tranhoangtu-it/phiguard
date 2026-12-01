@@ -39,7 +39,7 @@ export const MCP_TOOLS = [
         },
         format: {
           type: "string",
-          enum: ["auto", "text", "fhir", "hl7v2", "vn-xml"],
+          enum: ["auto", "text", "fhir", "fhir-ndjson", "hl7v2", "vn-xml"],
           description: "Input format override (default: auto)",
         },
       },
@@ -56,7 +56,10 @@ export const MCP_TOOLS = [
         content: { type: "string" },
         profile: { type: "string", enum: ["hipaa", "vn-byt", "jp-appi", "all"] },
         mode: { type: "string", enum: ["redact", "pseudonymize", "date-shift"] },
-        format: { type: "string", enum: ["auto", "text", "fhir", "hl7v2", "vn-xml"] },
+        format: {
+          type: "string",
+          enum: ["auto", "text", "fhir", "fhir-ndjson", "hl7v2", "vn-xml"],
+        },
         secret: {
           type: "string",
           description: "HMAC key for deterministic date shifting & vault signing",
