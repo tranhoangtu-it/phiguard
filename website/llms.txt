@@ -1,0 +1,21 @@
+# phiguard — Zero-Dependency PHI De-identification, Guardrails & Clinical MCP Server
+
+> Zero-dependency PHI de-identification, pseudonymization, and compliance guardrails for HL7 FHIR R4/R5, HL7 v2.x, Vietnam MOH QD 130/4750 BHYT XML, Japan APPI / JP-Core, and US HIPAA Safe Harbor — 100% offline.
+
+- Repository: https://github.com/tranhoangtu-it/phiguard
+- Live Browser Playground (100% client-side, 0 uploads): https://tranhoangtu-it.github.io/phiguard/
+- Quickstart CLI: `npx phiguard scan ./fixtures --profile all --fail-on high`
+- Guard Hooks: `npx phiguard guard install`
+- License: MIT (Tran Hoang Tu <tranhoangtu.it@gmail.com>)
+
+## Core Capabilities
+
+- **31 Compliance Detectors with Strict Mathematical Checksums**: US NPI (`80840` Luhn), DEA check-digit, SSN, Medicare MBI, 17 HIPAA Safe Harbor restricted ZIP-3 prefixes, Age > 89 capping (`1900`), Vietnam MOH BHYT 15-char cards (`42` BHXH prefixes) + CCCD (`001-096`), and Japan 12-digit MyNumber (Mod-11 verification).
+- **Structure-Preserving Formats**: HL7 FHIR R4/R5 JSON (rewrites cross-resource `id`/`Reference`, scrubs XHTML `text.div`, stamps `meta.security`), HL7 v2.x (`MSH`/`PID`/`NK1`/`GT1`/`IN1`/`PV1`/`OBR`/`OBX`/`NTE`), and Vietnam MOH QD 130/4750 XML (decodes, scrubs, and re-encodes Base64 `<NOIDUNGFILE>` payloads).
+- **Preventative Git & Claude Code Guard (`phiguard guard install`)**: Installs a Git `pre-commit` staged scanner (`--staged`), a Claude Code `PreToolUse` hook (`guard-check`, exit code 2 on unredacted PHI), and `.mcp.json` MCP server registration (`5` stdio tools).
+- **Deterministic Date-Shifting & HMAC-SHA256 `TokenVault`**: Preserves clinical timelines across encounters and allows authorized `reidentify`.
+
+## Related Security Guardrails by Tran Hoang Tu
+
+- `dicomguard` (Binary DICOM Part 10 & NEMA PS3.15 De-identifier): https://github.com/tranhoangtu-it/dicomguard
+- `clawleak` (AI coding agent secret scanner & lossless JSON/JSONL redactor): https://github.com/tranhoangtu-it/clawleak

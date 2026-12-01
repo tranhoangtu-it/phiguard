@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PLAYGROUND_PRESETS } from "../src/browser.js";
+import { getGuardStatus, installGuards } from "../src/guard.js";
 import {
   APP_VERSION,
   base64ToUtf8,
@@ -11,6 +12,8 @@ import {
   deidentify,
   deriveShiftDays,
   detectInputFormat,
+  evaluatePreToolUsePayload,
+  formatComplianceBadgeMarkdown,
   formatScanJson,
   formatScanJunit,
   formatScanMarkdown,
@@ -399,6 +402,63 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
         { encoding: "utf-8" },
       );
       expect(JSON.parse(valOut).hipaaCompliant).toBe(true);
+
+      const badgeOut = execFileSync(
+        process.execPath,
+        [cliPath, "scan", safePath, "--profile", "hipaa", "--badge"],
+        { encoding: "utf-8" },
+      );
+      expect(badgeOut).toContain("PHI_Safe-100%2F100_hipaa-10B981");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("installs git pre-commit, Claude PreToolUse & .mcp.json guards and blocks unredacted PHI tool calls", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-guard-"));
+    try {
+      fs.mkdirSync(path.join(tmpDir, ".git", "hooks"), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho ok\n");
+
+      const dry = installGuards({ cwd: tmpDir, dryRun: true, profile: "hipaa" });
+      expect(dry.dryRun).toBe(true);
+      expect(dry.installedGitHook).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, ".claude", "settings.json"))).toBe(false);
+
+      const live = installGuards({ cwd: tmpDir, profile: "all" });
+      expect(live.installedGitHook).toBe(true);
+      expect(live.installedClaudeHook).toBe(true);
+      expect(live.installedMcpConfig).toBe(true);
+
+      const status = getGuardStatus(tmpDir);
+      expect(status.gitHookInstalled).toBe(true);
+      expect(status.claudeHookInstalled).toBe(true);
+      expect(status.mcpConfigured).toBe(true);
+
+      const hookText = fs.readFileSync(path.join(tmpDir, ".git", "hooks", "pre-commit"), "utf-8");
+      expect(hookText).toContain("echo ok");
+      expect(hookText).toContain("phiguard scan --staged");
+
+      const blockedSsn = evaluatePreToolUsePayload(
+        JSON.stringify({ tool_name: "Write", tool_input: { content: "Patient SSN: 123-45-6789" } }),
+        "hipaa",
+      );
+      expect(blockedSsn.blocked).toBe(true);
+      expect(blockedSsn.ruleIds).toContain("hipaa-ssn");
+
+      const blockedBhyt = evaluatePreToolUsePayload(
+        JSON.stringify({ tool_name: "Edit", tool_input: { new_string: "BHYT: DN4792612345678" } }),
+        "vn-byt",
+      );
+      expect(blockedBhyt.blocked).toBe(true);
+
+      const safeCall = evaluatePreToolUsePayload(
+        JSON.stringify({ tool_name: "Write", tool_input: { content: "Patient: [PATIENT_01]" } }),
+        "all",
+      );
+      expect(safeCall.blocked).toBe(false);
+
+      expect(formatComplianceBadgeMarkdown(100, "vn-byt")).toContain("100%2F100_vn_byt-10B981");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

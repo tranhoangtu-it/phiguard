@@ -24,7 +24,7 @@ import { TokenVault, reidentifyText } from "./vault.js";
 import { processVnXml4750 } from "./vn-xml4750.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -41,6 +41,8 @@ export {
 } from "./detectors.js";
 export { validateFhirHipaa } from "./fhir.js";
 export {
+  formatComplianceBadgeMarkdown,
+  formatComplianceBadgeUrl,
   formatScanJson,
   formatScanJunit,
   formatScanMarkdown,
@@ -204,5 +206,76 @@ export function buildMultiFileReport(
     grade,
     bySeverity,
     files,
+  };
+}
+
+export interface PreToolUseDecision {
+  blocked: boolean;
+  reason: string;
+  findingsCount: number;
+  ruleIds: string[];
+}
+
+function collectToolStrings(value: unknown, out: string[]): void {
+  if (typeof value === "string") {
+    if (value.trim().length > 0) out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectToolStrings(item, out);
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const v of Object.values(value as Record<string, unknown>)) {
+      collectToolStrings(v, out);
+    }
+  }
+}
+
+/**
+ * Evaluates a Claude Code `PreToolUse` JSON stdin payload for unredacted high/critical PHI.
+ */
+export function evaluatePreToolUsePayload(
+  rawStdin: string,
+  profile: JurisdictionProfile = "all",
+  extraContent?: string,
+): PreToolUseDecision {
+  const chunks: string[] = [];
+  try {
+    const parsed = JSON.parse(rawStdin) as Record<string, unknown>;
+    if (parsed.tool_input !== undefined) {
+      collectToolStrings(parsed.tool_input, chunks);
+    } else {
+      collectToolStrings(parsed, chunks);
+    }
+  } catch {
+    if (rawStdin.trim().length > 0) chunks.push(rawStdin);
+  }
+  if (extraContent && extraContent.trim().length > 0) {
+    chunks.push(extraContent);
+  }
+
+  const combined = chunks.join("\n");
+  if (!combined.trim()) {
+    return { blocked: false, reason: "Empty tool payload", findingsCount: 0, ruleIds: [] };
+  }
+
+  const res = scan(combined, { profile });
+  const severe = res.findings.filter((f) => f.severity === "critical" || f.severity === "high");
+  if (severe.length === 0) {
+    return {
+      blocked: false,
+      reason: "No critical/high PHI detected",
+      findingsCount: 0,
+      ruleIds: [],
+    };
+  }
+
+  const ruleIds = [...new Set(severe.map((f) => f.ruleId))];
+  return {
+    blocked: true,
+    reason: `phiguard blocked tool call: detected ${severe.length} unredacted high/critical PHI item(s) [${ruleIds.join(", ")}]`,
+    findingsCount: severe.length,
+    ruleIds,
   };
 }

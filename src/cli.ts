@@ -1,9 +1,13 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { getGuardStatus, installGuards, readToolTargetSnippet } from "./guard.js";
 import {
   APP_VERSION,
   buildMultiFileReport,
   deidentify,
+  evaluatePreToolUsePayload,
+  formatComplianceBadgeMarkdown,
   formatScanJson,
   formatScanJunit,
   formatScanMarkdown,
@@ -53,6 +57,8 @@ Usage:
   phiguard clean <file>         De-identify or pseudonymize clinical text/FHIR/HL7v2/VN-XML
   phiguard reidentify <file>    Restore pseudonymized text from --vault <vault.json>
   phiguard validate <file>      Validate FHIR R4/R5 structure + HIPAA Safe Harbor compliance
+  phiguard guard <install|status> Install git pre-commit, Claude PreToolUse & .mcp.json guards
+  phiguard guard-check          Stdin Claude Code PreToolUse hook evaluator (exits 2 on PHI)
   phiguard rules                List built-in PHI compliance detectors
   phiguard mcp                  Start stdio JSON-RPC 2.0 MCP server for Claude / Cursor / Codex
 
@@ -65,10 +71,14 @@ Options:
   --vault-out <path>                     Write generated TokenVault JSON to disk
   -o, --output <path>                    Write cleaned output or scan report to file
   --write                                Update file in-place (clean) with .phiguard.bak backup
+  --staged                               Scan only git staged files (for pre-commit hooks)
+  --dry-run                              Preview guard changes without writing files
+  --no-git / --no-claude / --no-mcp      Selectively skip targets during 'guard install'
   --json                                 Output JSON report
   --sarif                                Output SARIF 2.1.0 JSON
   --markdown                             Output GitHub-Flavored Markdown report
   --junit                                Output JUnit XML report
+  --badge                                Output Shields.io PHI compliance badge Markdown
   --summary-only                         Omit finding rows in Markdown output
   --fail-on <critical|high|medium|low>   Exit 1 if any finding reaches threshold
   --min-score <0..100>                   Exit 1 if compliance score drops below threshold
@@ -150,12 +160,43 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
     }
   }
 
-  const knownCommands = new Set(["scan", "clean", "reidentify", "validate", "rules", "mcp"]);
+  const knownCommands = new Set([
+    "scan",
+    "clean",
+    "reidentify",
+    "validate",
+    "guard",
+    "guard-check",
+    "rules",
+    "mcp",
+  ]);
   const first = positionals[0] ?? "";
   if (knownCommands.has(first)) {
     return { command: first, positionals: positionals.slice(1), flags };
   }
   return { command: "scan", positionals, flags };
+}
+
+function collectStagedFiles(cwd: string): string[] {
+  try {
+    const out = execFileSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR"], {
+      cwd,
+      encoding: "utf-8",
+    });
+    return out
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((rel) => path.resolve(cwd, rel))
+      .filter((abs) => {
+        if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return false;
+        const base = path.basename(abs);
+        const ext = path.extname(base).toLowerCase();
+        return SCANNABLE_EXTS.has(ext) || base.startsWith("XML");
+      });
+  } catch {
+    return [];
+  }
 }
 
 function writeOut(filePath: string, content: string): void {
@@ -181,6 +222,66 @@ function main(): void {
   const format = ((flags.format as string) || "auto") as InputFormat;
   const secret = typeof flags.secret === "string" ? flags.secret : undefined;
   const outputPath = typeof flags.output === "string" ? flags.output : undefined;
+
+  if (command === "guard-check") {
+    const rawStdin = fs.readFileSync(0, "utf-8");
+    const extra = readToolTargetSnippet(rawStdin);
+    const decision = evaluatePreToolUsePayload(rawStdin, profile, extra);
+    if (flags.json) {
+      console.log(JSON.stringify(decision, null, 2));
+    } else if (decision.blocked) {
+      console.error(decision.reason);
+    }
+    if (decision.blocked) {
+      process.exit(2);
+    }
+    return;
+  }
+
+  if (command === "guard") {
+    const sub = positionals[0] ?? "install";
+    const cwd = process.cwd();
+    if (sub === "status") {
+      const status = getGuardStatus(cwd);
+      if (flags.json) {
+        console.log(JSON.stringify(status, null, 2));
+      } else {
+        console.log(`phiguard guard status (${status.cwd})`);
+        console.log(`  git pre-commit hook : ${status.gitHookInstalled ? "installed" : "missing"}`);
+        console.log(
+          `  Claude PreToolUse   : ${status.claudeHookInstalled ? "installed" : "missing"}`,
+        );
+        console.log(`  .mcp.json server    : ${status.mcpConfigured ? "configured" : "missing"}`);
+      }
+      return;
+    }
+
+    const res = installGuards({
+      cwd,
+      profile,
+      dryRun: Boolean(flags["dry-run"]),
+      git: !flags["no-git"],
+      claude: !flags["no-claude"],
+      mcp: !flags["no-mcp"],
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        res.dryRun ? "phiguard guard (dry-run preview):" : "phiguard guard hooks configured:",
+      );
+      console.log(
+        `  git pre-commit hook : ${res.installedGitHook ? res.gitHookPath : "skipped (no .git or disabled)"}`,
+      );
+      console.log(
+        `  Claude PreToolUse   : ${res.installedClaudeHook ? res.claudeSettingsPath : "skipped"}`,
+      );
+      console.log(
+        `  .mcp.json server    : ${res.installedMcpConfig ? res.mcpConfigPath : "skipped"}`,
+      );
+    }
+    return;
+  }
 
   if (command === "mcp") {
     startMcpServer();
@@ -280,10 +381,10 @@ function main(): void {
   }
 
   // Default: scan
-  const targets = positionals.length > 0 ? positionals : ["."];
-  const filePaths = targets.flatMap(collectFilesRecursive);
-  const fileResults: FileScanResult[] = [];
   const cwd = process.cwd();
+  const targets = positionals.length > 0 ? positionals : ["."];
+  const filePaths = flags.staged ? collectStagedFiles(cwd) : targets.flatMap(collectFilesRecursive);
+  const fileResults: FileScanResult[] = [];
 
   for (const abs of filePaths) {
     const raw = fs.readFileSync(abs, "utf-8");
@@ -300,6 +401,7 @@ function main(): void {
   const asJson = Boolean(flags.json);
   const asMd = Boolean(flags.markdown);
   const asJunit = Boolean(flags.junit);
+  const asBadge = Boolean(flags.badge);
   const summaryOnly = Boolean(flags["summary-only"]);
 
   let rendered: string;
@@ -311,6 +413,8 @@ function main(): void {
     rendered = formatScanMarkdown(report, { summaryOnly });
   } else if (asJunit) {
     rendered = formatScanJunit(report);
+  } else if (asBadge) {
+    rendered = formatComplianceBadgeMarkdown(report.score, report.profile);
   } else {
     const header = `phiguard v${report.version} | Profile: ${report.profile} | Score: ${report.score}/100 (${report.grade}) | Findings: ${report.totalFindings}`;
     const rows = report.files.flatMap((fr) =>

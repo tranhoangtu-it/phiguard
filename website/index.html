@@ -4,6 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>phiguard — 100% Offline PHI De-identification &amp; FHIR/HL7/VN-XML4750 Playground</title>
+  <meta name="description" content="Try phiguard 100% offline in your browser: audit, pseudonymize, date-shift, and validate HL7 FHIR R4/R5 Bundles, HL7 v2.x, Vietnam MOH QD 4750 BHYT XML, and Japan APPI MyNumber." />
+  <meta property="og:title" content="phiguard — Live Offline Clinical PHI De-identification &amp; FHIR Guardrail" />
+  <meta property="og:description" content="Zero-dependency HIPAA Safe Harbor, Vietnam QD 130/4750 &amp; Japan APPI engine with FHIR Reference rewriting, HMAC TokenVault &amp; MCP server." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://tranhoangtu-it.github.io/phiguard/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="phiguard — Offline Clinical PHI Guardrail" />
+  <meta name="twitter:description" content="Audit &amp; de-identify FHIR R4, HL7v2 &amp; Vietnam QD 4750 BHYT XML locally with 0 bytes uploaded." />
+  <link rel="canonical" href="https://tranhoangtu-it.github.io/phiguard/" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "phiguard",
+    "softwareVersion": "0.2.0",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Windows, macOS, Linux",
+    "url": "https://tranhoangtu-it.github.io/phiguard/",
+    "codeRepository": "https://github.com/tranhoangtu-it/phiguard",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "Zero-dependency PHI de-identification, pseudonymization, Git/Claude Code pre-tool guardrails, and MCP server for HL7 FHIR R4/R5, HL7 v2.x, Vietnam MOH QD 4750 XML, and Japan APPI."
+  }
+  </script>
   <style>
     :root {
       --bg: #0b1116;
@@ -97,9 +120,11 @@
         <h1>phiguard <span class="badge">100% Offline · Zero Network Calls</span></h1>
         <p class="subtitle">Zero-dependency PHI de-identification, pseudonymization &amp; HIPAA / Vietnam QĐ 4750 / Japan APPI compliance playground.</p>
       </div>
-      <div style="display:flex;gap:12px;align-items:center;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button id="copyBadgeBtn" type="button">Copy PHI-Safe Badge</button>
+        <button id="copyGuardBtn" type="button">Copy <code>guard install</code></button>
         <a href="https://github.com/tranhoangtu-it/phiguard" target="_blank" rel="noopener">GitHub Repo</a>
-        <span class="badge" id="verBadge">v0.1.0</span>
+        <span class="badge" id="verBadge">v0.2.0</span>
       </div>
     </header>
 
@@ -165,6 +190,16 @@
       <div class="card-hd"><span>Signed TokenVault JSON (HMAC-SHA256)</span></div>
       <pre id="vaultPre" style="min-height:140px;max-height:260px;"></pre>
     </div>
+
+    <footer style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:0.84rem;">
+      <span>MIT License &copy; 2026 <a href="https://github.com/tranhoangtu-it" target="_blank" rel="noopener">Tran Hoang Tu</a></span>
+      <span>Related 0-dep guardrails:
+        <a href="https://tranhoangtu-it.github.io/dicomguard/" target="_blank" rel="noopener">dicomguard (DICOM Part 10 / NEMA PS3.15)</a> &middot;
+        <a href="https://tranhoangtu-it.github.io/clawleak/" target="_blank" rel="noopener">clawleak (AI Secret Scanner)</a> &middot;
+        <a href="https://tranhoangtu-it.github.io/mcphub/" target="_blank" rel="noopener">mcphub</a> &middot;
+        <a href="https://tranhoangtu-it.github.io/mcpman/" target="_blank" rel="noopener">mcpman</a>
+      </span>
+    </footer>
   </div>
 
   <script type="module">
@@ -267,6 +302,24 @@
     });
     profileSelect.addEventListener("change", render);
     modeSelect.addEventListener("change", render);
+
+    const BADGE_MD = "[![PHI Compliance](https://img.shields.io/badge/PHI_Safe-100%2F100_hipaa-10B981)](https://github.com/tranhoangtu-it/phiguard)";
+    const copyBadgeBtn = document.getElementById("copyBadgeBtn");
+    if (copyBadgeBtn) {
+      copyBadgeBtn.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(BADGE_MD);
+        copyBadgeBtn.textContent = "Badge Copied!";
+        setTimeout(() => { copyBadgeBtn.textContent = "Copy PHI-Safe Badge"; }, 1400);
+      });
+    }
+    const copyGuardBtn = document.getElementById("copyGuardBtn");
+    if (copyGuardBtn) {
+      copyGuardBtn.addEventListener("click", async () => {
+        await navigator.clipboard.writeText("npx phiguard guard install");
+        copyGuardBtn.textContent = "Copied CLI!";
+        setTimeout(() => { copyGuardBtn.innerHTML = "Copy <code>guard install</code>"; }, 1400);
+      });
+    }
 
     if (PLAYGROUND_PRESETS[0]) {
       inputArea.value = PLAYGROUND_PRESETS[0].content;

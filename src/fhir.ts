@@ -103,6 +103,23 @@ function formatSafeHarborDate(
   return yearMatch[1];
 }
 
+function isRedactedPlaceholder(value: string): boolean {
+  return /^\[[A-Z0-9_]+\]$/.test(value.trim());
+}
+
+function hasDeidentificationSecurityTag(resource: Record<string, unknown>): boolean {
+  const meta = resource.meta;
+  if (!meta || typeof meta !== "object") return false;
+  const security = (meta as { security?: unknown }).security;
+  if (!Array.isArray(security)) return false;
+  return security.some(
+    (s) =>
+      s &&
+      typeof s === "object" &&
+      ((s as { code?: string }).code === "PSEUDED" || (s as { code?: string }).code === "REDACTED"),
+  );
+}
+
 function addSecurityTag(resource: Record<string, unknown>, mode: DeidentifyMode): void {
   const meta =
     resource.meta && typeof resource.meta === "object"
@@ -130,6 +147,7 @@ function buildResourceIdMap(
 ): Map<string, string> {
   const idMap = new Map<string, string>();
   const register = (res: Record<string, unknown>, fullUrl?: string) => {
+    if (hasDeidentificationSecurityTag(res)) return;
     const rType = typeof res.resourceType === "string" ? res.resourceType : undefined;
     const oldId = typeof res.id === "string" ? res.id : undefined;
     if (!rType || !oldId) return;
@@ -216,6 +234,9 @@ function scrubHumanNameArray(
     if (Array.isArray(n.given)) rawParts.push(...n.given.map(String));
     if (typeof n.family === "string") rawParts.push(n.family);
     const fullRaw = rawParts.join(" ").trim() || "Unknown";
+    if (rawParts.length > 0 && rawParts.every((p) => isRedactedPlaceholder(p))) {
+      return n;
+    }
     const token = ctx.vault.getToken(category, fullRaw, ctx.mode);
 
     recordStructuralFinding(
@@ -248,21 +269,23 @@ function scrubAddressArray(
     const a = omitKeys(item as Record<string, unknown>, ["text", "district"]);
     if (Array.isArray(a.line) && a.line.length > 0) {
       const rawLine = a.line.map(String).join(", ");
-      const token = ctx.vault.getToken("ADDRESS", rawLine, ctx.mode);
-      recordStructuralFinding(
-        findings,
-        "fhir-address-line",
-        "FHIR Street Address",
-        "ADDRESS",
-        "high",
-        "45 CFR §164.514(b)(2)(i)(B)",
-        rawLine,
-        token,
-        `${basePath}.address[${idx}].line`,
-      );
-      a.line = [token];
+      if (!a.line.every((part) => isRedactedPlaceholder(String(part)))) {
+        const token = ctx.vault.getToken("ADDRESS", rawLine, ctx.mode);
+        recordStructuralFinding(
+          findings,
+          "fhir-address-line",
+          "FHIR Street Address",
+          "ADDRESS",
+          "high",
+          "45 CFR §164.514(b)(2)(i)(B)",
+          rawLine,
+          token,
+          `${basePath}.address[${idx}].line`,
+        );
+        a.line = [token];
+      }
     }
-    if (typeof a.city === "string" && a.city.trim()) {
+    if (typeof a.city === "string" && a.city.trim() && !isRedactedPlaceholder(a.city)) {
       const token = ctx.vault.getToken("ADDRESS", a.city, ctx.mode);
       recordStructuralFinding(
         findings,
@@ -359,7 +382,11 @@ function deidentifyResourceNode(
     if (mappedRef) {
       obj.reference = mappedRef;
     }
-    if (typeof obj.display === "string" && obj.display.trim()) {
+    if (
+      typeof obj.display === "string" &&
+      obj.display.trim() &&
+      !isRedactedPlaceholder(obj.display)
+    ) {
       const cat: PhiCategory = obj.reference?.toString().startsWith("Practitioner")
         ? "PRACTITIONER_NAME"
         : obj.reference?.toString().startsWith("Organization")
@@ -395,7 +422,11 @@ function deidentifyResourceNode(
       obj.telecom = obj.telecom.map((t, idx) => {
         if (!t || typeof t !== "object") return t;
         const tObj = { ...(t as Record<string, unknown>) };
-        if (typeof tObj.value === "string" && tObj.value.trim()) {
+        if (
+          typeof tObj.value === "string" &&
+          tObj.value.trim() &&
+          !isRedactedPlaceholder(tObj.value)
+        ) {
           const cat: PhiCategory = tObj.system === "email" ? "EMAIL" : "PHONE";
           const token = ctx.vault.getToken(cat, tObj.value, ctx.mode);
           recordStructuralFinding(
@@ -451,19 +482,21 @@ function deidentifyResourceNode(
   }
 
   if (resourceType === "Organization" && typeof obj.name === "string" && obj.name.trim()) {
-    const token = ctx.vault.getToken("FACILITY_NAME", obj.name, ctx.mode);
-    recordStructuralFinding(
-      findings,
-      "fhir-organization-name",
-      "FHIR Facility / Organization Name",
-      "FACILITY_NAME",
-      "medium",
-      "45 CFR §164.514(b)(2)(i)(B)",
-      obj.name,
-      token,
-      `${path}.name`,
-    );
-    obj.name = token;
+    if (!isRedactedPlaceholder(obj.name)) {
+      const token = ctx.vault.getToken("FACILITY_NAME", obj.name, ctx.mode);
+      recordStructuralFinding(
+        findings,
+        "fhir-organization-name",
+        "FHIR Facility / Organization Name",
+        "FACILITY_NAME",
+        "medium",
+        "45 CFR §164.514(b)(2)(i)(B)",
+        obj.name,
+        token,
+        `${path}.name`,
+      );
+      obj.name = token;
+    }
     if (Array.isArray(obj.address)) {
       obj.address = scrubAddressArray(obj.address, ctx, findings, path);
     }
@@ -473,7 +506,11 @@ function deidentifyResourceNode(
     obj.identifier = obj.identifier.map((idItem, idx) => {
       if (!idItem || typeof idItem !== "object") return idItem;
       const idObj = { ...(idItem as Record<string, unknown>) };
-      if (typeof idObj.value === "string" && idObj.value.trim()) {
+      if (
+        typeof idObj.value === "string" &&
+        idObj.value.trim() &&
+        !isRedactedPlaceholder(idObj.value)
+      ) {
         const system = String(idObj.system ?? "").toLowerCase();
         let cat: PhiCategory = "MRN";
         if (system.includes("ssn") || system.includes("us-ssn")) cat = "SSN";

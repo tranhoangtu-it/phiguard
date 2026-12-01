@@ -153,3 +153,16 @@ export function formatScanJunit(report: MultiFileScanReport): string {
     "",
   ].join("\n");
 }
+
+export function formatComplianceBadgeUrl(score: number, profile: string): string {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const color =
+    clamped >= 95 ? "10B981" : clamped >= 80 ? "38BDF8" : clamped >= 60 ? "F59E0B" : "EF4444";
+  const safeProfile = encodeURIComponent(profile.replaceAll("-", "_").replaceAll(" ", "_"));
+  return `https://img.shields.io/badge/PHI_Safe-${clamped}%2F100_${safeProfile}-${color}`;
+}
+
+export function formatComplianceBadgeMarkdown(score: number, profile: string): string {
+  const url = formatComplianceBadgeUrl(score, profile);
+  return `[![PHI Compliance](${url})](https://github.com/tranhoangtu-it/phiguard)`;
+}

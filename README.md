@@ -73,7 +73,23 @@ npx phiguard validate patient-bundle.safe.json --profile hipaa
 
 # Clean Vietnam MOH QD 4750 BHYT XML (including Base64 NOIDUNGFILE payloads)
 npx phiguard clean claim-4750.xml --profile vn-byt --mode pseudonymize -o claim-4750.safe.xml
+
+# Install Git pre-commit (--staged) + Claude Code PreToolUse PHI blocker + .mcp.json
+npx phiguard guard install
+
+# Generate a dynamic Shields.io compliance badge for your README
+npx phiguard scan ./fixtures --badge
 ```
+
+---
+
+## Preventative Hooks (`phiguard guard`)
+
+Stop unredacted PHI before it enters git history or an AI coding assistant transcript:
+
+- **Git `pre-commit` Hook** — runs `npx --no-install phiguard scan --staged --fail-on high` automatically on staged clinical fixtures, JSON, HL7, and XML files.
+- **Claude Code `PreToolUse` Hook (`phiguard guard-check`)** — evaluates `Read|Edit|Write|MultiEdit|Bash` payloads on stdin and exits with code `2` if high/critical unredacted PHI is present.
+- **`.mcp.json` Registration** — configures the stdio `phiguard` MCP server alongside existing servers without overwriting them.
 
 ---
 
@@ -130,8 +146,9 @@ const restored = reidentify(output, vault, "clinic-hmac-key");
 
 ---
 
-## Related Open-Source Security & MCP Tools
+## Related Open-Source Security & Healthcare Tools
 
+- **[`dicomguard`](https://github.com/tranhoangtu-it/dicomguard)** — Zero-dependency binary DICOM Part 10 inspector, NEMA PS3.15 de-identifier, burned-in PHI risk detector & MCP server ([Live Playground](https://tranhoangtu-it.github.io/dicomguard/)).
 - **[`clawleak`](https://github.com/tranhoangtu-it/clawleak)** — Find, losslessly redact, and block plaintext API keys/secrets leaked into AI coding agents (`0` deps, 100% offline).
 - **[`mcphub`](https://github.com/tranhoangtu-it/mcphub)** — Curated hub & CLI for verified MCP servers.
 - **[`mcpman`](https://github.com/tranhoangtu-it/mcpman)** — Universal package manager & security auditor for MCP servers.
