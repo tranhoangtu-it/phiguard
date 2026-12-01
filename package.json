@@ -1,0 +1,71 @@
+{
+  "name": "phiguard",
+  "version": "0.1.0",
+  "description": "Zero-dependency PHI de-identification, HIPAA Safe Harbor / Vietnam QD 4750 / Japan APPI compliance guardrails & MCP server for FHIR R4, HL7v2, and clinical AI.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Tran Hoang Tu <tranhoangtu.it@gmail.com>",
+  "homepage": "https://tranhoangtu-it.github.io/phiguard/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tranhoangtu-it/phiguard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tranhoangtu-it/phiguard/issues"
+  },
+  "keywords": [
+    "healthcare",
+    "hipaa",
+    "phi",
+    "de-identification",
+    "pseudonymization",
+    "fhir",
+    "hl7",
+    "mcp",
+    "clinical-ai",
+    "guardrails",
+    "bhyt",
+    "appi",
+    "security",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "phiguard": "dist/cli.cjs"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsup",
+    "build:web": "tsup src/browser.ts --no-config --format esm --platform browser --target es2022 --minify --out-dir website/dist",
+    "prepare": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "vitest",
+    "test:run": "npm run build && vitest run",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm run test:run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^22.10.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.18"
+  },
+  "overrides": {
+    "esbuild": ">=0.28.1"
+  }
+}

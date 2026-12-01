@@ -1,0 +1,90 @@
+name: "phiguard — Clinical PHI & HIPAA / BHYT / APPI Guardrail"
+description: "Scan clinical payloads, FHIR R4 Bundles, HL7v2 messages, and Vietnam QD 4750 XML for unredacted PHI with SARIF 2.1.0 output."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  target:
+    description: "Directory or file target to scan"
+    required: false
+    default: "."
+  profile:
+    description: "Compliance profile (hipaa | vn-byt | jp-appi | all)"
+    required: false
+    default: "all"
+  fail-on:
+    description: "Fail workflow when findings meet/exceed severity (critical|high|medium|low)"
+    required: false
+    default: "high"
+  sarif-file:
+    description: "Optional output path for SARIF 2.1.0 report"
+    required: false
+    default: ""
+
+outputs:
+  score:
+    description: "Clinical compliance score (0-100)"
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: "Clinical compliance grade (A+ to F)"
+    value: ${{ steps.scan.outputs.grade }}
+  findings-count:
+    description: "Total unredacted PHI findings detected"
+    value: ${{ steps.scan.outputs.findings_count }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
+    - name: Build phiguard CLI
+      shell: bash
+      run: |
+        if [ ! -f "${{ github.action_path }}/dist/cli.cjs" ]; then
+          npm --prefix "${{ github.action_path }}" ci --ignore-scripts
+          npm --prefix "${{ github.action_path }}" run build
+        fi
+
+    - name: Run phiguard compliance scan
+      id: scan
+      shell: bash
+      run: |
+        set +e
+        JSON_OUT="$(mktemp)"
+        node "${{ github.action_path }}/dist/cli.cjs" scan \
+          "${{ inputs.target }}" \
+          --profile "${{ inputs.profile }}" \
+          --json \
+          -o "${JSON_OUT}"
+
+        SCORE="$(node -e 'const fs=require("fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log(r.score);' "${JSON_OUT}")"
+        GRADE="$(node -e 'const fs=require("fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log(r.grade);' "${JSON_OUT}")"
+        COUNT="$(node -e 'const fs=require("fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log(r.totalFindings);' "${JSON_OUT}")"
+        echo "score=${SCORE}" >> "${GITHUB_OUTPUT}"
+        echo "grade=${GRADE}" >> "${GITHUB_OUTPUT}"
+        echo "findings_count=${COUNT}" >> "${GITHUB_OUTPUT}"
+
+        if [ -n "${{ inputs.sarif-file }}" ]; then
+          node "${{ github.action_path }}/dist/cli.cjs" scan \
+            "${{ inputs.target }}" \
+            --profile "${{ inputs.profile }}" \
+            --sarif \
+            -o "${{ inputs.sarif-file }}"
+        fi
+
+        node "${{ github.action_path }}/dist/cli.cjs" scan \
+          "${{ inputs.target }}" \
+          --profile "${{ inputs.profile }}" \
+          --markdown >> "${GITHUB_STEP_SUMMARY}" || true
+
+        node "${{ github.action_path }}/dist/cli.cjs" scan \
+          "${{ inputs.target }}" \
+          --profile "${{ inputs.profile }}" \
+          --fail-on "${{ inputs.fail-on }}"
+        STATUS=$?
+        set -e
+        exit "${STATUS}"

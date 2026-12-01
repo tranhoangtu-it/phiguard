@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 420" width="840" height="420" role="img" aria-label="phiguard CLI &amp; FHIR R4 / HL7v2 / VN QD 4750 De-identification Demo">
+  <rect width="840" height="420" rx="14" fill="#0b1116" stroke="#1e2d3d" stroke-width="2" />
+  <circle cx="24" cy="22" r="6" fill="#ef4444" />
+  <circle cx="44" cy="22" r="6" fill="#f59e0b" />
+  <circle cx="64" cy="22" r="6" fill="#10b981" />
+  <text x="92" y="27" fill="#8b9bb0" font-family="ui-monospace,Consolas,monospace" font-size="13">phiguard v0.1.0 — 0 deps · 100% offline · HIPAA + VN QĐ 4750 + JP APPI</text>
+  <line x1="0" y1="42" x2="840" y2="42" stroke="#1e2d3d" stroke-width="1" />
+
+  <text x="24" y="74" fill="#10b981" font-family="ui-monospace,Consolas,monospace" font-size="14">$ npx phiguard scan ./clinical-fixtures --profile all --fail-on high</text>
+  <text x="24" y="102" fill="#e6edf3" font-family="ui-monospace,Consolas,monospace" font-size="13">phiguard v0.1.0 | Profile: all | Score: 24/100 (F) | Findings: 18</text>
+  <text x="24" y="128" fill="#ef4444" font-family="ui-monospace,Consolas,monospace" font-size="13">  [CRITICAL] bundle.json:1      fhir-patient-name      (Ele***nce)     45 CFR §164.514(b)(2)(i)(A)</text>
+  <text x="24" y="150" fill="#ef4444" font-family="ui-monospace,Consolas,monospace" font-size="13">  [CRITICAL] bhyt_4750.xml:9    vn-xml-ma_the_bhyt     (DN4***678)     QĐ 130/QĐ-BYT &amp; QĐ 4750/QĐ-BYT</text>
+  <text x="24" y="172" fill="#ef4444" font-family="ui-monospace,Consolas,monospace" font-size="13">  [CRITICAL] jp_karte.txt:5     jp-mynumber            (123***018)     Japan APPI (Mod-11 Verified)</text>
+  <text x="24" y="194" fill="#f59e0b" font-family="ui-monospace,Consolas,monospace" font-size="13">  [HIGH]     adt_a01.hl7:2      hl7-pid-7              (197***315)     HL7 PID-7 Date of Birth</text>
+
+  <line x1="24" y1="218" x2="816" y2="218" stroke="#1e2d3d" stroke-dasharray="4 4" />
+
+  <text x="24" y="250" fill="#10b981" font-family="ui-monospace,Consolas,monospace" font-size="14">$ npx phiguard clean bundle.json --mode date-shift --vault-out vault.json -o bundle.safe.json</text>
+  <text x="24" y="280" fill="#38bdf8" font-family="ui-monospace,Consolas,monospace" font-size="13">✓ Rewrote Patient/pat-1001 -&gt; Patient/pat-8c41d0f2ab across Encounter &amp; Observation</text>
+  <text x="24" y="302" fill="#38bdf8" font-family="ui-monospace,Consolas,monospace" font-size="13">✓ Scrubbed XHTML narrative div, capped Age &gt;89 -&gt; 1900, ZIP 83001 -&gt; 00000 (Safe Harbor ZIP-3)</text>
+  <text x="24" y="324" fill="#38bdf8" font-family="ui-monospace,Consolas,monospace" font-size="13">✓ Shifted all clinical timelines deterministically (+142 days) &amp; signed HMAC-SHA256 TokenVault</text>
+
+  <text x="24" y="362" fill="#10b981" font-family="ui-monospace,Consolas,monospace" font-size="14">$ npx phiguard validate bundle.safe.json --profile hipaa</text>
+  <text x="24" y="388" fill="#10b981" font-family="ui-monospace,Consolas,monospace" font-size="13">{ "validStructure": true, "hipaaCompliant": true, "score": 100, "grade": "A+" }</text>
+</svg>

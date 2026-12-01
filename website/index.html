@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>phiguard — 100% Offline PHI De-identification &amp; FHIR/HL7/VN-XML4750 Playground</title>
+  <style>
+    :root {
+      --bg: #0b1116;
+      --panel: #111922;
+      --border: #1e2d3d;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #10b981;
+      --accent-dim: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 24px 20px 56px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 22px;
+    }
+    h1 { margin: 0; font-size: 1.65rem; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      font-size: 0.78rem; padding: 3px 10px; border-radius: 999px;
+      background: var(--accent-dim); color: var(--accent); border: 1px solid rgba(16, 185, 129, 0.35);
+      font-weight: 600;
+    }
+    .subtitle { color: var(--muted); margin: 4px 0 0; font-size: 0.94rem; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px;
+      background: var(--panel); border: 1px solid var(--border); padding: 12px 14px; border-radius: 10px;
+    }
+    label { font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    select, input[type="text"] {
+      background: #0d141c; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 10px; font-size: 0.88rem;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    button {
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+      border-radius: 7px; padding: 7px 12px; font-size: 0.84rem; font-weight: 500;
+    }
+    button:hover { border-color: var(--accent); color: #fff; }
+    button.primary { background: var(--accent); color: #052e16; border-color: var(--accent); font-weight: 700; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .card-hd {
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; font-size: 0.86rem; font-weight: 600;
+    }
+    textarea {
+      width: 100%; min-height: 330px; background: #090e13; color: var(--text);
+      border: 0; padding: 12px 14px; font-family: var(--mono); font-size: 0.82rem; resize: vertical;
+    }
+    pre {
+      margin: 0; padding: 12px 14px; background: #090e13; font-family: var(--mono); font-size: 0.81rem;
+      min-height: 330px; max-height: 440px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .metrics {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px; margin: 16px 0;
+    }
+    .metric {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .metric-label { font-size: 0.78rem; color: var(--muted); }
+    .metric-val { font-size: 1.3rem; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: #0e161f; }
+    .sev-critical { color: var(--danger); font-weight: 700; }
+    .sev-high { color: var(--warn); font-weight: 700; }
+    .sev-medium { color: #38bdf8; font-weight: 600; }
+    .sev-low { color: var(--muted); }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>phiguard <span class="badge">100% Offline · Zero Network Calls</span></h1>
+        <p class="subtitle">Zero-dependency PHI de-identification, pseudonymization &amp; HIPAA / Vietnam QĐ 4750 / Japan APPI compliance playground.</p>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;">
+        <a href="https://github.com/tranhoangtu-it/phiguard" target="_blank" rel="noopener">GitHub Repo</a>
+        <span class="badge" id="verBadge">v0.1.0</span>
+      </div>
+    </header>
+
+    <div class="presets" id="presetBar"></div>
+
+    <div class="controls">
+      <label>
+        Jurisdiction Profile
+        <select id="profileSelect">
+          <option value="all">All (HIPAA + VN BYT + JP APPI)</option>
+          <option value="hipaa">US HIPAA Safe Harbor (18 IDs)</option>
+          <option value="vn-byt">Vietnam MOH QĐ 130/4750 &amp; BHYT</option>
+          <option value="jp-appi">Japan APPI / JP-Core / MyNumber</option>
+        </select>
+      </label>
+      <label>
+        De-identification Mode
+        <select id="modeSelect">
+          <option value="pseudonymize">Pseudonymize (Reversible TokenVault)</option>
+          <option value="date-shift">Date-Shift (Preserves Clinical Intervals)</option>
+          <option value="redact">Strict Safe Harbor Redact ([REDACTED_*])</option>
+        </select>
+      </label>
+      <label>
+        HMAC Secret Key
+        <input id="secretInput" type="text" value="clinic-secret-2026" />
+      </label>
+      <div style="display:flex;gap:8px;align-self:flex-end;">
+        <button id="runBtn" class="primary" type="button">De-identify &amp; Audit</button>
+        <button id="reidentifyBtn" type="button">Verify Re-identify</button>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="metric-label">Detected Format</div><div class="metric-val" id="mFormat">—</div></div>
+      <div class="metric"><div class="metric-label">Input Compliance Score</div><div class="metric-val" id="mBeforeScore">—</div></div>
+      <div class="metric"><div class="metric-label">PHI Spans Scrubbed</div><div class="metric-val" id="mFindings">—</div></div>
+      <div class="metric"><div class="metric-label">Output Compliance Score</div><div class="metric-val" id="mAfterScore">—</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-hd"><span>Clinical Input (FHIR R4 / HL7v2 / VN XML 4750 / Text)</span><span id="inBytes" style="color:var(--muted)">0 B</span></div>
+        <textarea id="inputArea" spellcheck="false"></textarea>
+      </div>
+      <div class="card">
+        <div class="card-hd"><span>De-identified Safe Output</span><span id="outStatus" style="color:var(--accent)">Ready</span></div>
+        <pre id="outputPre"></pre>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-hd"><span>Audit Findings (Raw PHI Strictly Masked)</span><span id="fhirStatus" style="color:var(--muted)"></span></div>
+      <div style="overflow:auto;">
+        <table>
+          <thead><tr><th>Severity</th><th>Rule</th><th>Masked Value</th><th>Replacement</th><th>Regulation</th><th>Location</th></tr></thead>
+          <tbody id="findingsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-hd"><span>Signed TokenVault JSON (HMAC-SHA256)</span></div>
+      <pre id="vaultPre" style="min-height:140px;max-height:260px;"></pre>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      APP_VERSION,
+      PLAYGROUND_PRESETS,
+      deidentify,
+      reidentify,
+      scan,
+      validateFhirHipaa,
+    } from "./dist/browser.js";
+
+    document.getElementById("verBadge").textContent = `v${APP_VERSION}`;
+    const presetBar = document.getElementById("presetBar");
+    const inputArea = document.getElementById("inputArea");
+    const profileSelect = document.getElementById("profileSelect");
+    const modeSelect = document.getElementById("modeSelect");
+    const secretInput = document.getElementById("secretInput");
+    const outputPre = document.getElementById("outputPre");
+    const vaultPre = document.getElementById("vaultPre");
+    const findingsBody = document.getElementById("findingsBody");
+
+    let lastResult = null;
+
+    function render() {
+      const raw = inputArea.value;
+      document.getElementById("inBytes").textContent = `${raw.length} chars`;
+      const profile = profileSelect.value;
+      const mode = modeSelect.value;
+      const secret = secretInput.value || "phiguard-local-key";
+
+      try {
+        const res = deidentify(raw, { profile, mode, secret });
+        lastResult = res;
+        outputPre.textContent = res.output;
+        vaultPre.textContent = JSON.stringify(res.vault, null, 2);
+
+        const afterScan = scan(res.output, { profile: mode === "date-shift" ? profile : profile });
+        document.getElementById("mFormat").textContent = res.format.toUpperCase();
+        document.getElementById("mBeforeScore").textContent = `${res.summary.score}/100 (${res.summary.grade})`;
+        document.getElementById("mFindings").textContent = String(res.findings.length);
+        document.getElementById("mAfterScore").textContent = `${afterScan.summary.score}/100 (${afterScan.summary.grade})`;
+
+        if (res.format === "fhir") {
+          const valBefore = validateFhirHipaa(raw, profile === "all" ? "hipaa" : profile);
+          const valAfter = validateFhirHipaa(res.output, profile === "all" ? "hipaa" : profile);
+          document.getElementById("fhirStatus").textContent =
+            `FHIR HIPAA Validation: Before ${valBefore.score}/100 (${valBefore.issues.length} issues) -> After ${valAfter.score}/100 (${valAfter.issues.length} issues)`;
+        } else {
+          document.getElementById("fhirStatus").textContent = `Format: ${res.format}`;
+        }
+
+        findingsBody.innerHTML = "";
+        for (const f of res.findings) {
+          const tr = document.createElement("tr");
+          const cells = [
+            f.severity.toUpperCase(),
+            f.ruleId,
+            f.maskedValue,
+            f.replacement || "—",
+            f.regulationRef,
+            f.fieldPath ? `line ${f.line} (${f.fieldPath})` : `line ${f.line}:${f.column}`,
+          ];
+          cells.forEach((txt, idx) => {
+            const td = document.createElement("td");
+            td.textContent = txt;
+            if (idx === 0) td.className = `sev-${f.severity}`;
+            tr.appendChild(td);
+          });
+          findingsBody.appendChild(tr);
+        }
+        document.getElementById("outStatus").textContent = res.changed ? "De-identified locally" : "Already clean";
+      } catch (err) {
+        outputPre.textContent = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    for (const preset of PLAYGROUND_PRESETS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = preset.label;
+      btn.addEventListener("click", () => {
+        inputArea.value = preset.content;
+        profileSelect.value = preset.profile;
+        render();
+      });
+      presetBar.appendChild(btn);
+    }
+
+    document.getElementById("runBtn").addEventListener("click", render);
+    document.getElementById("reidentifyBtn").addEventListener("click", () => {
+      if (!lastResult) return;
+      try {
+        const restored = reidentify(lastResult.output, lastResult.vault, secretInput.value || undefined);
+        outputPre.textContent = restored;
+        document.getElementById("outStatus").textContent = "Re-identified via HMAC TokenVault";
+      } catch (err) {
+        outputPre.textContent = err instanceof Error ? err.message : String(err);
+      }
+    });
+    profileSelect.addEventListener("change", render);
+    modeSelect.addEventListener("change", render);
+
+    if (PLAYGROUND_PRESETS[0]) {
+      inputArea.value = PLAYGROUND_PRESETS[0].content;
+      profileSelect.value = PLAYGROUND_PRESETS[0].profile;
+      render();
+    }
+  </script>
+</body>
+</html>

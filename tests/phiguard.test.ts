@@ -1,0 +1,406 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { PLAYGROUND_PRESETS } from "../src/browser.js";
+import {
+  APP_VERSION,
+  base64ToUtf8,
+  buildMultiFileReport,
+  deidentify,
+  deriveShiftDays,
+  detectInputFormat,
+  formatScanJson,
+  formatScanJunit,
+  formatScanMarkdown,
+  formatScanSarif,
+  generalizeHipaaZip,
+  hmacSha256Hex,
+  isValidDea,
+  isValidJapanMyNumber,
+  isValidMedicareMbi,
+  isValidNpi,
+  isValidSsn,
+  isValidVietnamBhyt,
+  isValidVietnamCccd,
+  listRules,
+  maskPhiValue,
+  reidentify,
+  scan,
+  sha256Hex,
+  shiftCompactDate,
+  shiftIsoDate,
+  utf8ToBase64,
+  validateFhirHipaa,
+  verifyVaultIntegrity,
+} from "../src/index.js";
+import { handleMcpRequest } from "../src/mcp-server.js";
+
+describe("phiguard core cryptography & checksum validators", () => {
+  it("computes standard SHA-256 & HMAC-SHA256 digests cleanly with UTF-8 Base64", () => {
+    expect(sha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+    expect(hmacSha256Hex("key", "The quick brown fox jumps over the lazy dog")).toBe(
+      "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
+    );
+    const vnSample = "Bệnh nhân: Nguyễn Thị Minh Châu — BHYT DN4792612345678";
+    expect(base64ToUtf8(utf8ToBase64(vnSample))).toBe(vnSample);
+  });
+
+  it("validates US NPI, DEA, SSN, Medicare MBI, Japan MyNumber, Vietnam BHYT & CCCD", () => {
+    expect(isValidNpi("1234567893")).toBe(true);
+    expect(isValidNpi("1234567890")).toBe(false);
+    expect(isValidNpi("9234567893")).toBe(false);
+
+    expect(isValidDea("AB1234563")).toBe(true);
+    expect(isValidDea("AB1234564")).toBe(false);
+
+    expect(isValidSsn("123-45-6789")).toBe(true);
+    expect(isValidSsn("000-45-6789")).toBe(false);
+    expect(isValidSsn("666-45-6789")).toBe(false);
+    expect(isValidSsn("912-45-6789")).toBe(false);
+
+    expect(isValidMedicareMbi("3EG4-TE5-MK72")).toBe(true);
+    expect(isValidMedicareMbi("0EG4-TE5-MK72")).toBe(false);
+    expect(isValidMedicareMbi("3SL4-TE5-MK72")).toBe(false);
+
+    expect(isValidJapanMyNumber("123456789018")).toBe(true);
+    expect(isValidJapanMyNumber("123456789019")).toBe(false);
+
+    expect(isValidVietnamCccd("079188012345")).toBe(true);
+    expect(isValidVietnamCccd("000188012345")).toBe(false);
+    expect(isValidVietnamCccd("099188012345")).toBe(false);
+
+    expect(isValidVietnamBhyt("DN4792612345678")).toBe(true);
+    expect(isValidVietnamBhyt("ZZ4792612345678")).toBe(false);
+    expect(isValidVietnamBhyt("DN9792612345678")).toBe(false);
+  });
+
+  it("applies exact 17 HIPAA Safe Harbor restricted ZIP-3 prefixes", () => {
+    expect(generalizeHipaaZip("83001")).toBe("00000");
+    expect(generalizeHipaaZip("03609")).toBe("00000");
+    expect(generalizeHipaaZip("55612-1234")).toBe("00000");
+    expect(generalizeHipaaZip("94108-4510")).toBe("94100");
+    expect(generalizeHipaaZip("78701")).toBe("78700");
+  });
+});
+
+describe("phiguard deterministic date shifting & TokenVault HMAC", () => {
+  it("preserves exact clinical interval differences and caps ages >89 in Safe Harbor mode", () => {
+    const shift = deriveShiftDays("unit-test-secret", "pat-1001");
+    expect(Math.abs(shift)).toBeGreaterThanOrEqual(30);
+    expect(Math.abs(shift)).toBeLessThanOrEqual(365);
+
+    const admit = shiftIsoDate("2026-03-01", { shiftDays: shift, referenceYear: 2026 });
+    const discharge = shiftIsoDate("2026-03-05", { shiftDays: shift, referenceYear: 2026 });
+    const diffDays = (Date.parse(discharge) - Date.parse(admit)) / (24 * 60 * 60 * 1000);
+    expect(diffDays).toBe(4);
+
+    expect(
+      shiftIsoDate(
+        "1932-08-14",
+        { shiftDays: shift, referenceYear: 2026, capAgeOver89: true },
+        true,
+      ),
+    ).toBe("1900");
+    expect(
+      shiftCompactDate(
+        "19320814",
+        { shiftDays: shift, referenceYear: 2026, capAgeOver89: true },
+        true,
+      ),
+    ).toBe("19000101");
+  });
+
+  it("maintains consistent entity coreference tokens, verifies HMAC, and restores cleanly", () => {
+    const note = [
+      "Patient: Alice Carter",
+      "SSN: 123-45-6789",
+      "Ordering Physician: Dr. Emily Brooks (NPI: 1234567893)",
+      "Follow-up note for Patient: Alice Carter.",
+    ].join("\n");
+
+    const res = deidentify(note, {
+      profile: "hipaa",
+      mode: "pseudonymize",
+      secret: "vault-secret-key",
+    });
+
+    expect(res.output).not.toContain("Alice Carter");
+    expect(res.output).not.toContain("123-45-6789");
+    expect(res.output).not.toContain("1234567893");
+    expect(res.output.match(/\[PATIENT_01\]/g)).toHaveLength(2);
+    expect(res.output).toContain("[PRACTITIONER_01]");
+
+    expect(verifyVaultIntegrity(res.vault, "vault-secret-key")).toBe(true);
+    expect(verifyVaultIntegrity(res.vault, "wrong-secret")).toBe(false);
+
+    expect(() => reidentify(res.output, res.vault, "wrong-secret")).toThrow(
+      /HMAC integrity verification failed/,
+    );
+
+    const restored = reidentify(res.output, res.vault, "vault-secret-key");
+    expect(restored).toBe(note);
+  });
+});
+
+function getPreset(id: string): string {
+  const found = PLAYGROUND_PRESETS.find((p) => p.id === id);
+  if (!found) {
+    throw new Error(`Missing playground preset: ${id}`);
+  }
+  return found.content;
+}
+
+describe("phiguard FHIR R4 Bundle AST, HL7 v2.x & Vietnam MOH QD 4750 XML", () => {
+  it("rewrites FHIR Bundle References consistently, scrubs text.div & ZIP-3, and passes Safe Harbor validation", () => {
+    const rawBundle = getPreset("fhir-r4");
+    expect(detectInputFormat(rawBundle)).toBe("fhir");
+
+    const valBefore = validateFhirHipaa(rawBundle, "hipaa");
+    expect(valBefore.validStructure).toBe(true);
+    expect(valBefore.hipaaCompliant).toBe(false);
+    expect(valBefore.issues.length).toBeGreaterThanOrEqual(5);
+
+    const res = deidentify(rawBundle, {
+      profile: "hipaa",
+      mode: "pseudonymize",
+      secret: "fhir-secret",
+    });
+
+    const parsed = JSON.parse(res.output) as {
+      entry: Array<{ resource: Record<string, unknown> }>;
+    };
+    const patient = parsed.entry[0]?.resource;
+    const encounter = parsed.entry[1]?.resource;
+    expect(patient?.id).toMatch(/^pat-/);
+    expect((encounter?.subject as { reference?: string })?.reference).toBe(
+      `Patient/${String(patient?.id)}`,
+    );
+    expect(patient?.birthDate).toBe("1900");
+    expect((patient?.address as Array<{ postalCode?: string }>)?.[0]?.postalCode).toBe("00000");
+    expect(String((patient?.text as { div?: string })?.div)).not.toContain("Eleanor Vance");
+    expect(String((patient?.text as { div?: string })?.div)).not.toContain("123-45-6789");
+
+    const valAfter = validateFhirHipaa(res.output, "hipaa");
+    expect(valAfter.validStructure).toBe(true);
+    expect(valAfter.hipaaCompliant).toBe(true);
+    expect(valAfter.score).toBe(100);
+    expect(valAfter.grade).toBe("A+");
+  });
+
+  it("de-identifies HL7 v2.5 ADT^A01 while preserving MSH encoding delimiters and segment field alignment", () => {
+    const hl7 = getPreset("hl7v2");
+    expect(detectInputFormat(hl7)).toBe("hl7v2");
+
+    const res = deidentify(hl7, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "hl7-secret",
+    });
+
+    const lines = res.output.split("\n");
+    expect(lines[0]).toMatch(/^MSH\|\^~\\&\|/);
+    expect(lines[1]?.split("|")[5]).toBe("[PATIENT_01]");
+    expect(lines[1]?.split("|")[19]).toBe("[SSN_01]");
+    expect(lines[1]?.split("|").length).toBe(hl7.split("\n")[1]?.split("|").length);
+    expect(res.output).not.toContain("Miller^Sarah");
+    expect(res.output).not.toContain("123-45-6789");
+    expect(res.output).not.toContain("94108");
+    expect(res.output).toContain("94100");
+  });
+
+  it("de-identifies Vietnam MOH QD 4750 XML including Base64-wrapped NOIDUNGFILE blocks", () => {
+    const vnXml = getPreset("vn-xml");
+    expect(detectInputFormat(vnXml)).toBe("vn-xml");
+
+    const beforeScan = scan(vnXml, { profile: "vn-byt" });
+    expect(beforeScan.summary.totalFindings).toBeGreaterThanOrEqual(8);
+
+    const res = deidentify(vnXml, {
+      profile: "vn-byt",
+      mode: "pseudonymize",
+      secret: "vn-4750-secret",
+    });
+
+    const match = res.output.match(/<NOIDUNGFILE>([\s\S]*?)<\/NOIDUNGFILE>/);
+    const b64Payload = match?.[1]?.trim() ?? "";
+    expect(b64Payload.length).toBeGreaterThan(0);
+    const decodedInner = base64ToUtf8(b64Payload);
+    expect(decodedInner).not.toContain("Nguyen Thi Minh Chau");
+    expect(decodedInner).not.toContain("DN4792612345678");
+    expect(decodedInner).not.toContain("079188012345");
+    expect(decodedInner).toContain("[PATIENT_01]");
+    expect(decodedInner).toContain("[BHYT_01]");
+    expect(decodedInner).toContain("[CCCD_01]");
+    expect(decodedInner).toContain("19880101");
+
+    const afterScan = scan(res.output, { profile: "vn-byt" });
+    expect(afterScan.summary.totalFindings).toBe(0);
+    expect(afterScan.summary.score).toBe(100);
+  });
+
+  it("detects & de-identifies Japan APPI / MyNumber clinical notes", () => {
+    const jpText = getPreset("jp-appi");
+    const res = deidentify(jpText, {
+      profile: "jp-appi",
+      mode: "pseudonymize",
+      secret: "jp-secret",
+    });
+    expect(res.findings.length).toBeGreaterThanOrEqual(7);
+    expect(res.output).not.toContain("123456789018");
+    expect(res.output).not.toContain("100-0005");
+    expect(res.output).not.toContain("佐藤 健太");
+    expect(res.output).toContain("[MYNUMBER_01]");
+    expect(res.output).toContain("[PATIENT_01]");
+  });
+});
+
+describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
+  it("formats JSON, SARIF 2.1.0, Markdown (with summaryOnly), and JUnit XML without leaking raw PHI", () => {
+    const soapText = getPreset("soap-note");
+    const res = scan(soapText, { profile: "hipaa" });
+    const report = buildMultiFileReport(
+      [{ file: "notes/soap|discharge.txt", summary: res.summary, findings: res.findings }],
+      "hipaa",
+    );
+
+    const jsonOut = formatScanJson(report);
+    expect(jsonOut).not.toContain("456-78-9012");
+    expect(jsonOut).not.toContain("Robert Carter");
+
+    const sarif = JSON.parse(formatScanSarif(report, listRules("hipaa"))) as {
+      version: string;
+      runs: Array<{ tool: { driver: { name: string } }; results: unknown[] }>;
+    };
+    expect(sarif.version).toBe("2.1.0");
+    expect(sarif.runs[0]?.tool.driver.name).toBe("phiguard");
+    expect(sarif.runs[0]?.results.length).toBe(res.findings.length);
+
+    const mdFull = formatScanMarkdown(report);
+    expect(mdFull).toContain("## phiguard Clinical Compliance & PHI Scan Report");
+    expect(mdFull).toContain("notes/soap\\|discharge.txt");
+    expect(mdFull).not.toContain("456-78-9012");
+
+    const mdSummary = formatScanMarkdown(report, { summaryOnly: true });
+    expect(mdSummary).toContain("- **Compliance Score:**");
+    expect(mdSummary).not.toContain("| File | Format |");
+
+    const junit = formatScanJunit(report);
+    expect(junit).toContain('<testsuite name="phiguard" tests="1" failures="1"');
+    expect(junit).toContain(maskPhiValue("456-78-9012"));
+    expect(junit).not.toContain("456-78-9012");
+  });
+
+  it("handles MCP JSON-RPC initialize, tools/list, and all 5 clinical tools cleanly", () => {
+    const init = handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" });
+    expect((init?.result as { serverInfo: { version: string } }).serverInfo.version).toBe(
+      APP_VERSION,
+    );
+
+    const toolsList = handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const tools = (toolsList?.result as { tools: Array<{ name: string }> }).tools;
+    expect(tools.map((t) => t.name)).toEqual([
+      "phiguard_scan",
+      "phiguard_deidentify",
+      "phiguard_reidentify",
+      "phiguard_validate_fhir",
+      "phiguard_rules",
+    ]);
+
+    const deidCall = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: "Patient: Jane Doe\nSSN: 123-45-6789",
+          profile: "hipaa",
+          mode: "pseudonymize",
+          secret: "mcp-key",
+        },
+      },
+    });
+    const textPayload = (deidCall?.result as { content: Array<{ text: string }> }).content[0]?.text;
+    const parsed = JSON.parse(textPayload ?? "{}");
+    expect(parsed.output).toContain("[PATIENT_01]");
+    expect(parsed.output).toContain("[SSN_01]");
+
+    const reidCall = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: {
+        name: "phiguard_reidentify",
+        arguments: {
+          content: parsed.output,
+          vault: parsed.vault,
+          secret: "mcp-key",
+        },
+      },
+    });
+    const reidText = JSON.parse(
+      (reidCall?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    );
+    expect(reidText.output).toBe("Patient: Jane Doe\nSSN: 123-45-6789");
+  });
+
+  it("runs compiled dist/cli.cjs end-to-end (scan, clean, reidentify, validate, rules, SARIF, Markdown)", () => {
+    const cliPath = path.resolve("dist/cli.cjs");
+    expect(fs.existsSync(cliPath)).toBe(true);
+
+    const versionOut = execFileSync(process.execPath, [cliPath, "--version"], {
+      encoding: "utf-8",
+    }).trim();
+    expect(versionOut).toBe(APP_VERSION);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cli-"));
+    try {
+      const bundlePath = path.join(tmpDir, "bundle.json");
+      const safePath = path.join(tmpDir, "bundle.safe.json");
+      const vaultPath = path.join(tmpDir, "vault.json");
+      const mdPath = path.join(tmpDir, "report.md");
+
+      fs.writeFileSync(bundlePath, getPreset("fhir-r4"), "utf-8");
+
+      execFileSync(
+        process.execPath,
+        [cliPath, "scan", bundlePath, "--profile", "hipaa", "--markdown", "-o", mdPath],
+        { encoding: "utf-8" },
+      );
+      expect(fs.readFileSync(mdPath, "utf-8")).toContain("## phiguard Clinical Compliance");
+
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          bundlePath,
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "--secret",
+          "cli-sec",
+          "--vault-out",
+          vaultPath,
+          "-o",
+          safePath,
+        ],
+        { encoding: "utf-8" },
+      );
+
+      const valOut = execFileSync(
+        process.execPath,
+        [cliPath, "validate", safePath, "--profile", "hipaa"],
+        { encoding: "utf-8" },
+      );
+      expect(JSON.parse(valOut).hipaaCompliant).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

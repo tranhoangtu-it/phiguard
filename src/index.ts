@@ -1,0 +1,208 @@
+import { deriveShiftDays } from "./date-shift.js";
+import {
+  PHI_RULES,
+  detectInputFormat,
+  ruleMatchesProfile,
+  scanAndDeidentifyText,
+  summarizeFindings,
+} from "./detectors.js";
+import { processFhirJson } from "./fhir.js";
+import { processHl7v2 } from "./hl7v2.js";
+import type {
+  DeidentifyOptions,
+  DeidentifyResult,
+  FileScanResult,
+  InputFormat,
+  JurisdictionProfile,
+  MultiFileScanReport,
+  PhiFinding,
+  PhiRule,
+  ScanSummary,
+  TokenVaultData,
+} from "./types.js";
+import { TokenVault, reidentifyText } from "./vault.js";
+import { processVnXml4750 } from "./vn-xml4750.js";
+
+export const APP_NAME = "phiguard";
+export const APP_VERSION = "0.1.0";
+
+export * from "./types.js";
+export * from "./checksums.js";
+export * from "./crypto-lite.js";
+export * from "./date-shift.js";
+export { TokenVault, reidentifyText, verifyVaultIntegrity } from "./vault.js";
+export {
+  PHI_RULES,
+  detectInputFormat,
+  maskPhiValue,
+  ruleMatchesProfile,
+  scanPlainText,
+  summarizeFindings,
+} from "./detectors.js";
+export { validateFhirHipaa } from "./fhir.js";
+export {
+  formatScanJson,
+  formatScanJunit,
+  formatScanMarkdown,
+  formatScanSarif,
+} from "./reporters.js";
+
+/**
+ * De-identifies clinical text, HL7 FHIR R4/R5 JSON, HL7 v2.x messages, or Vietnam MOH QD 4750 XML.
+ * Auto-detects input format when `options.format` is omitted or `"auto"`.
+ */
+export function deidentify(input: string, options: DeidentifyOptions = {}): DeidentifyResult {
+  const profile: JurisdictionProfile = options.profile ?? "all";
+  const mode = options.mode ?? "pseudonymize";
+  const requestedFormat: InputFormat = options.format ?? "auto";
+  const format = requestedFormat === "auto" ? detectInputFormat(input) : requestedFormat;
+  const secret = options.secret ?? "phiguard-local-key";
+  const referenceYear = options.referenceYear ?? 2026;
+  const capAgeOver89 = options.capAgeOver89 ?? true;
+  const vault = new TokenVault(profile, mode, options.vault);
+  const subjectId = options.subjectId ?? "default-subject";
+  const shiftDays = options.shiftDays ?? deriveShiftDays(secret, subjectId);
+
+  let output = input;
+  let findings: PhiFinding[] = [];
+
+  if (format === "fhir") {
+    const res = processFhirJson(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "hl7v2") {
+    const res = processHl7v2(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "vn-xml") {
+    const res = processVnXml4750(input, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else {
+    if (mode === "date-shift") {
+      vault.recordDateShift(subjectId, shiftDays);
+    }
+    const res = scanAndDeidentifyText(input, {
+      profile,
+      mode,
+      vault,
+      shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  }
+
+  const summary = summarizeFindings(profile, format, findings);
+  return {
+    format,
+    profile,
+    mode,
+    output,
+    changed: output !== input,
+    findings,
+    summary,
+    vault: vault.export(options.secret),
+  };
+}
+
+/**
+ * Audits clinical text, FHIR JSON, HL7 v2, or Vietnam XML for PHI leakage without mutating input.
+ */
+export function scan(
+  input: string,
+  options: Omit<DeidentifyOptions, "mode"> = {},
+): {
+  format: Exclude<InputFormat, "auto">;
+  findings: PhiFinding[];
+  summary: ScanSummary;
+} {
+  const res = deidentify(input, { ...options, mode: "redact" });
+  return {
+    format: res.format,
+    findings: res.findings,
+    summary: res.summary,
+  };
+}
+
+/**
+ * Restores original values inside de-identified text or JSON/XML using a TokenVault.
+ */
+export function reidentify(
+  deidentifiedText: string,
+  vault: TokenVaultData,
+  secret?: string,
+): string {
+  return reidentifyText(deidentifiedText, vault, secret);
+}
+
+/**
+ * Lists built-in PHI detection rules filtered optionally by jurisdiction profile.
+ */
+export function listRules(profile: JurisdictionProfile = "all"): PhiRule[] {
+  return PHI_RULES.filter((r) => ruleMatchesProfile(r, profile));
+}
+
+/**
+ * Aggregates individual FileScanResult items into a multi-file compliance report.
+ */
+export function buildMultiFileReport(
+  files: FileScanResult[],
+  profile: JurisdictionProfile = "all",
+): MultiFileScanReport {
+  const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
+  let totalFindings = 0;
+
+  for (const file of files) {
+    totalFindings += file.findings.length;
+    bySeverity.critical += file.summary.bySeverity.critical;
+    bySeverity.high += file.summary.bySeverity.high;
+    bySeverity.medium += file.summary.bySeverity.medium;
+    bySeverity.low += file.summary.bySeverity.low;
+  }
+
+  const avgScore =
+    files.length === 0
+      ? 100
+      : Math.round(files.reduce((sum, f) => sum + f.summary.score, 0) / files.length);
+  const grade =
+    avgScore === 100
+      ? "A+"
+      : avgScore >= 90
+        ? "A"
+        : avgScore >= 75
+          ? "B"
+          : avgScore >= 60
+            ? "C"
+            : avgScore >= 40
+              ? "D"
+              : "F";
+
+  return {
+    version: APP_VERSION,
+    scannedAt: new Date().toISOString(),
+    profile,
+    filesScanned: files.length,
+    totalFindings,
+    score: avgScore,
+    grade,
+    bySeverity,
+    files,
+  };
+}

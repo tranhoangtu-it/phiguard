@@ -1,0 +1,178 @@
+import {
+  APP_VERSION,
+  PHI_RULES,
+  deidentify,
+  detectInputFormat,
+  isValidDea,
+  isValidJapanMyNumber,
+  isValidMedicareMbi,
+  isValidNpi,
+  isValidSsn,
+  isValidVietnamBhyt,
+  isValidVietnamCccd,
+  listRules,
+  reidentify,
+  scan,
+  utf8ToBase64,
+  validateFhirHipaa,
+} from "./index.js";
+
+export interface PlaygroundPreset {
+  id: string;
+  label: string;
+  profile: "hipaa" | "vn-byt" | "jp-appi" | "all";
+  content: string;
+}
+
+const sampleInnerVnXml = `<?xml version="1.0" encoding="UTF-8"?>
+<TONG_HOP>
+  <MA_LK>BV115-2026-000842</MA_LK>
+  <MA_BN>BN26009912</MA_BN>
+  <HO_TEN>Nguyen Thi Minh Chau</HO_TEN>
+  <NGAY_SINH>19880519</NGAY_SINH>
+  <DIA_CHI>142 Nguyen Trai, Phuong Ben Thanh, Quan 1, TP.HCM</DIA_CHI>
+  <MA_THE_BHYT>DN4792612345678</MA_THE_BHYT>
+  <SO_CCCD>079188012345</SO_CCCD>
+  <DIEN_THOAI>0912345678</DIEN_THOAI>
+  <NGAY_VAO>202604100830</NGAY_VAO>
+  <NGAY_RA>202604141600</NGAY_RA>
+  <TEN_BAC_SI>Tran Quoc Bao</TEN_BAC_SI>
+</TONG_HOP>`;
+
+export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
+  {
+    id: "fhir-r4",
+    label: "FHIR R4 Bundle (HIPAA)",
+    profile: "hipaa",
+    content: JSON.stringify(
+      {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          {
+            fullUrl: "https://ehr.hospital.local/fhir/Patient/pat-1001",
+            resource: {
+              resourceType: "Patient",
+              id: "pat-1001",
+              text: {
+                status: "generated",
+                div: '<div xmlns="http://www.w3.org/1999/xhtml">Patient: Eleanor Vance, SSN: 123-45-6789, Phone: (415) 555-0192</div>',
+              },
+              identifier: [
+                { system: "http://hl7.org/fhir/sid/us-ssn", value: "123-45-6789" },
+                { system: "http://hospital.local/mrn", value: "MRN-88412" },
+              ],
+              name: [{ family: "Vance", given: ["Eleanor"] }],
+              telecom: [
+                { system: "phone", value: "(415) 555-0192" },
+                { system: "email", value: "eleanor.vance@example.org" },
+              ],
+              birthDate: "1932-08-14",
+              address: [
+                {
+                  line: ["742 Evergreen Terrace"],
+                  city: "Jackson",
+                  state: "WY",
+                  postalCode: "83001",
+                },
+              ],
+            },
+          },
+          {
+            fullUrl: "https://ehr.hospital.local/fhir/Encounter/enc-2002",
+            resource: {
+              resourceType: "Encounter",
+              id: "enc-2002",
+              status: "finished",
+              subject: { reference: "Patient/pat-1001", display: "Eleanor Vance" },
+              period: { start: "2026-03-01T09:15:00Z", end: "2026-03-04T14:00:00Z" },
+            },
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    id: "hl7v2",
+    label: "HL7 v2.5 ADT^A01",
+    profile: "hipaa",
+    content: [
+      "MSH|^~\\&|EPIC|MERCY_HOSP|LABSYS|CENTRAL|202604120930||ADT^A01|MSG0001|P|2.5",
+      "PID|1||MRN-99412^^^MERCY^MR||Miller^Sarah^M||19790315|F|||450 Sutter St^^San Francisco^CA^94108||415-555-0144|||||ACCT-77821|123-45-6789",
+      "NK1|1|Miller^David^R|SPO|450 Sutter St^^San Francisco^CA^94108|415-555-0199",
+      "PV1|1|I|ICU^204^A||||NPI1234567893^Patel^Ananya|||MED|||||||NPI1234567893^Patel^Ananya||VIS-55401|||||||||||||||||||||||||202604120900|202604151130",
+      "OBX|1|TX|NOTE||Patient Sarah Miller (SSN 123-45-6789, NPI: 1234567893) stabilized at Memorial Hospital||N|||F",
+    ].join("\n"),
+  },
+  {
+    id: "vn-xml",
+    label: "Vietnam BHYT QĐ 4750 XML",
+    profile: "vn-byt",
+    content: [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<GIAMDINHHS>",
+      "  <THONGTINDONVI><MACSKCB>79014</MACSKCB></THONGTINDONVI>",
+      "  <THONGTINHOSO>",
+      "    <DANHSACHHOSO>",
+      "      <HOSO>",
+      "        <FILEHOSO>",
+      "          <LOAIHOSO>XML1</LOAIHOSO>",
+      `          <NOIDUNGFILE>${utf8ToBase64(sampleInnerVnXml)}</NOIDUNGFILE>`,
+      "        </FILEHOSO>",
+      "      </HOSO>",
+      "    </DANHSACHHOSO>",
+      "  </THONGTINHOSO>",
+      "</GIAMDINHHS>",
+    ].join("\n"),
+  },
+  {
+    id: "jp-appi",
+    label: "Japan APPI / MyNumber",
+    profile: "jp-appi",
+    content: [
+      "病院名: 東京中央医療センター",
+      "患者氏名: 佐藤 健太",
+      "カルテ番号: JP-2026-44109",
+      "生年月日: 1965-11-22",
+      "個人番号: 123456789018",
+      "〒100-0005 東京都千代田区丸の内",
+      "TEL: 03-5555-0188",
+      "担当医: 高橋 美咲",
+      "経過: 2026-05-01 外来受診、経過良好。",
+    ].join("\n"),
+  },
+  {
+    id: "soap-note",
+    label: "Clinical SOAP Note (US HIPAA)",
+    profile: "hipaa",
+    content: [
+      "Facility: St. Jude Community Medical Center",
+      "Patient: Robert Carter",
+      "DOB: 1945-06-10 | MRN: MRN-55190 | SSN: 456-78-9012",
+      "Address: 128 Oakwood Ave, Austin, TX 78701 | Phone: (512) 555-0133",
+      "Ordering Physician: Dr. Emily Brooks (NPI: 1234567893, DEA: AB1234563)",
+      "Encounter Date: 2026-03-14 | Discharge Date: 2026-03-19",
+      "Assessment: Patient Robert Carter responded well to therapy. Follow up via https://portal.clinic.local/visit/992 or robert.carter@example.com.",
+    ].join("\n"),
+  },
+];
+
+export {
+  APP_VERSION,
+  PHI_RULES,
+  deidentify,
+  detectInputFormat,
+  isValidDea,
+  isValidJapanMyNumber,
+  isValidMedicareMbi,
+  isValidNpi,
+  isValidSsn,
+  isValidVietnamBhyt,
+  isValidVietnamCccd,
+  listRules,
+  reidentify,
+  scan,
+  validateFhirHipaa,
+};

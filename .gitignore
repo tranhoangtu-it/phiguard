@@ -1,0 +1,7 @@
+node_modules/
+dist/
+website/dist/
+coverage/
+*.bak
+*.vault.json
+SHA256SUMS.txt
