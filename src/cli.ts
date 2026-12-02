@@ -44,6 +44,7 @@ const SCANNABLE_EXTS = new Set([
   ".lis",
   ".odm",
   ".omop",
+  ".openehr",
   ".txt",
   ".md",
   ".csv",
@@ -63,11 +64,11 @@ const SEVERITY_ORDER: Record<Severity, number> = {
 };
 
 function printHelp(): void {
-  console.log(`phiguard v${APP_VERSION} — Zero-dependency Clinical PHI De-identification, FHIR/HL7v2/C-CDA/NCPDP/X12/ASTM/ODM/OMOP/VN-XML4750 Guardrail & MCP Server
+  console.log(`phiguard v${APP_VERSION} — Zero-dependency Clinical PHI De-identification, FHIR/HL7v2/C-CDA/NCPDP/X12/ASTM/ODM/OMOP/openEHR/VN-XML4750 Guardrail & MCP Server
 
 Usage:
   phiguard scan [path...]         Audit files/directories for unredacted PHI (0 network calls)
-  phiguard clean <file>           De-identify or pseudonymize clinical text/FHIR/HL7v2/C-CDA/NCPDP/X12/ASTM/ODM/OMOP/VN-XML/CSV
+  phiguard clean <file>           De-identify or pseudonymize clinical text/FHIR/HL7v2/C-CDA/NCPDP/X12/ASTM/ODM/OMOP/openEHR/VN-XML/CSV
   phiguard clean-dir <in-dir>     Batch-deidentify a folder of clinical files sharing one TokenVault
   phiguard reidentify <file>      Restore pseudonymized text from --vault <vault.json>
   phiguard validate <file>      Validate FHIR R4/R5 structure + HIPAA Safe Harbor compliance
@@ -79,7 +80,7 @@ Usage:
 Options:
   --profile <hipaa|vn-byt|jp-appi|all>   Jurisdiction compliance profile (default: all)
   --mode <redact|pseudonymize|date-shift> Transformation mode for 'clean' (default: pseudonymize)
-  --format <auto|text|fhir|fhir-ndjson|hl7v2|cda|ncpdp|x12|astm|odm|omop|vn-xml|csv> Override auto-detected format
+  --format <auto|text|fhir|fhir-ndjson|hl7v2|cda|ncpdp|x12|astm|odm|omop|openehr|vn-xml|csv> Override auto-detected format
   --secret <key>                         HMAC key for deterministic shifts & vault signing
   --vault <path>                         TokenVault JSON path (for clean reuse / reidentify)
   --vault-out <path>                     Write generated TokenVault JSON to disk

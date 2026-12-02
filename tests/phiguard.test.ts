@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.11.0");
+    expect(APP_VERSION).toBe("0.12.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1283,6 +1283,100 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain('"measurement_concept_id": 3004410');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies openEHR Canonical JSON compositions preserving archetypes, DV_QUANTITY & temporal intervals (v0.12.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "openehr-composition");
+    expect(preset).toBeDefined();
+    const openEhrJson = preset?.content ?? "";
+
+    expect(detectInputFormat(openEhrJson)).toBe("openehr");
+    const initialScan = scan(openEhrJson, { profile: "hipaa" });
+    expect(initialScan.format).toBe("openehr");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(7);
+
+    const shifted = deidentify(openEhrJson, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "openehr-unit-key",
+    });
+    expect(shifted.format).toBe("openehr");
+    expect(shifted.output).not.toContain("Dr. Nguyen Hoang");
+    expect(shifted.output).not.toContain("NPI-1234567893");
+    expect(shifted.output).not.toContain("Eleanor Vance");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("742 Evergreen Terrace");
+    expect(shifted.output).not.toContain("94107");
+    expect(shifted.output).toContain("94100");
+    expect(shifted.output).toContain("1900-01-01");
+    expect(shifted.output).toContain("openEHR-EHR-COMPOSITION.encounter.v1");
+    expect(shifted.output).toContain('"magnitude": 128');
+
+    const shiftedParsed = JSON.parse(shifted.output) as {
+      context: { start_time: { value: string }; end_time: { value: string } };
+    };
+    const startMs = Date.parse(shiftedParsed.context.start_time.value);
+    const endMs = Date.parse(shiftedParsed.context.end_time.value);
+    expect(endMs - startMs).toBe(45 * 60_000);
+
+    const redacted = deidentify(openEhrJson, {
+      profile: "hipaa",
+      mode: "redact",
+    });
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain("[REDACTED_ZIP]");
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // MCP & CLI --format openehr E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 94,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: openEhrJson,
+          profile: "hipaa",
+          mode: "redact",
+          format: "openehr",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("openehr");
+    expect(mcpData.output).toContain('"magnitude": 128');
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-openehr-"));
+    try {
+      const inFile = path.join(tmpDir, "composition.openehr");
+      const outFile = path.join(tmpDir, "composition.safe.openehr");
+      fs.writeFileSync(inFile, openEhrJson, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "openehr",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain("openEHR-EHR-COMPOSITION.encounter.v1");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -92,6 +92,9 @@ npx phiguard clean study-data.odm --profile hipaa --mode date-shift -o study-dat
 # Clean OHDSI OMOP CDM v5.4 research tables & clinical notes preserving *_concept_id, measurements & longitudinal intervals
 npx phiguard clean omop-cohort.json --profile hipaa --mode date-shift -o omop-cohort.safe.json
 
+# Clean openEHR RM Canonical JSON compositions preserving archetype_node_id, template_id & DV_QUANTITY vitals
+npx phiguard clean openehr-composition.json --profile hipaa --mode date-shift -o openehr-composition.safe.json
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

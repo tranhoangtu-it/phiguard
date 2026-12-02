@@ -15,6 +15,7 @@ import { isNcpdpScriptXml, processNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml, processCdiscOdmXml } from "./odm.js";
 import { isOmopCdm, processOmopCdm } from "./omop.js";
+import { isOpenEhrComposition, processOpenEhrComposition } from "./openehr.js";
 import type {
   DeidentifyOptions,
   DeidentifyResult,
@@ -32,7 +33,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.11.0";
+export const APP_VERSION = "0.12.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -56,6 +57,11 @@ export { isX12Edi, processX12Edi } from "./x12.js";
 export { isAstmLis2, processAstmLis2 } from "./astm.js";
 export { isCdiscOdmXml, processCdiscOdmXml } from "./odm.js";
 export { isOmopCdm, processOmopCdm } from "./omop.js";
+export {
+  SAMPLE_OPENEHR_COMPOSITION,
+  isOpenEhrComposition,
+  processOpenEhrComposition,
+} from "./openehr.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -167,6 +173,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "omop") {
     const res = processOmopCdm(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "openehr") {
+    const res = processOpenEhrComposition(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

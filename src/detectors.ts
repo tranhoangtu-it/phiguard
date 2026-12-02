@@ -16,6 +16,7 @@ import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
 import { isOmopCdm } from "./omop.js";
+import { isOpenEhrComposition } from "./openehr.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -531,6 +532,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
           return "fhir-ndjson";
         }
       }
+    }
+    if (isOpenEhrComposition(trimmed)) {
+      return "openehr";
     }
     if (isOmopCdm(trimmed)) {
       return "omop";
