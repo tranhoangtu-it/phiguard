@@ -724,7 +724,7 @@ export function processFhirJson(
     secret,
     vault,
     shiftDays,
-    referenceYear: options.referenceYear ?? 2026,
+    referenceYear: options.referenceYear ?? new Date().getUTCFullYear(),
     capAgeOver89: options.capAgeOver89 ?? true,
   };
 
@@ -744,7 +744,7 @@ export function processFhirJson(
 export function validateFhirHipaa(
   jsonText: string,
   profile: JurisdictionProfile = "hipaa",
-  referenceYear = 2026,
+  referenceYear = new Date().getUTCFullYear(),
 ): FhirValidationReport {
   const issues: FhirValidationIssue[] = [];
   let parsed: Record<string, unknown>;

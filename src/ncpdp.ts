@@ -328,7 +328,7 @@ export function processNcpdpScriptXml(
     capAgeOver89?: boolean;
   },
 ): { output: string; findings: PhiFinding[] } {
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
   const subjectId = options.subjectId ?? extractNcpdpSubjectId(input) ?? "default-subject";
   const shiftDays = options.shiftDays ?? deriveShiftDays(secret, subjectId);

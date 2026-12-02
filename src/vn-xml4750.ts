@@ -143,7 +143,7 @@ export function processVnXml4750(
   const maBnMatch = xmlContent.match(/<MA_BN>([^<]+)<\/MA_BN>/);
   const subjectSeed = options.subjectId ?? maBnMatch?.[1]?.trim() ?? "vn-bhyt-subject";
   const shiftDays = options.shiftDays ?? deriveShiftDays(secret, subjectSeed);
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
   if (mode === "date-shift") {
     vault.recordDateShift(subjectSeed, shiftDays);

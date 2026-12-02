@@ -51,7 +51,7 @@ export function shiftIsoDate(
   isBirthDate = false,
 ): string {
   const trimmed = input.trim();
-  const refYear = options.referenceYear ?? 2026;
+  const refYear = options.referenceYear ?? new Date().getUTCFullYear();
   const cap89 = options.capAgeOver89 ?? true;
 
   // Year-only date (`YYYY`)
@@ -101,7 +101,7 @@ export function shiftCompactDate(
   isBirthDate = false,
 ): string {
   const trimmed = input.trim();
-  const refYear = options.referenceYear ?? 2026;
+  const refYear = options.referenceYear ?? new Date().getUTCFullYear();
   const cap89 = options.capAgeOver89 ?? true;
 
   const m = trimmed.match(/^(\d{4})(\d{2})(\d{2})(\d*)$/);
@@ -139,7 +139,7 @@ export function shiftDmyDate(
   const sep = m[2] ?? "/";
   const month = Number(m[3]);
   const year = Number(m[4]);
-  const refYear = options.referenceYear ?? 2026;
+  const refYear = options.referenceYear ?? new Date().getUTCFullYear();
   const cap89 = options.capAgeOver89 ?? true;
 
   if (month < 1 || month > 12 || day < 1 || day > 31) return input;

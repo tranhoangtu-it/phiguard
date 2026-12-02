@@ -703,7 +703,7 @@ export function processAstmLis2(
 ): { output: string; findings: PhiFinding[] } {
   const subjectId = options?.subjectId ?? "default-subject";
   const shiftDays = options?.shiftDays ?? deriveShiftDays(secret, subjectId);
-  const refYear = options?.referenceYear ?? 2026;
+  const refYear = options?.referenceYear ?? new Date().getUTCFullYear();
   const cap89 = options?.capAgeOver89 ?? true;
 
   if (mode === "date-shift") {

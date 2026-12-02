@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.15.0");
+    expect(APP_VERSION).toBe("0.16.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1780,5 +1780,88 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it("scrubs HL7 v2 MRG, EVN, GT1, IN1/IN2, ORC, SPM, Z-segments, ~ repetitions, apt/county, and cross-field PHI while keeping numeric labs & nulls intact (v0.16.0)", () => {
+    const hl7Repro = [
+      "MSH|^~\\&|LAB|FAC|RCV|RFAC|20260101120000||ADT^A40|1|P|2.5",
+      "EVN|A40|20260101120000",
+      'PID|1||12345^^^HOSP^MR||DOE^JOHN^Q^JR^DR|""|19800515|M|||123 MAIN ST^APT 4^SPRINGFIELD^IL^62701^^H^^SANGAMON~9 OAK AVE^^PEORIA^IL^61602|||||||||D1234567',
+      "MRG|99999^^^HOSP^MR||ACCT777||||DOE^JOHNNY",
+      "NK1|1|DOE^MARY|MTH||555-234-5678|555-234-9999|||||||||||||||||||||||||||SK1112233||||444556666",
+      "GT1|1|G1|DOE^JANE||1 ELM ST^^SPRINGFIELD^IL^62701|||19820101|||||||||||987654321",
+      "IN1|1|PLAN01||Aetna||||||||||||DOE^JOHN||19800515|123 MAIN ST^APT 4^SPRINGFIELD^IL^62701|||||||||||||||||POL5566|||||||||||||INS9988",
+      "IN2|1|111223333",
+      "ORC|NW|ORD111|FIL222|GRP333|||||20260102",
+      "OBX|1|NM|GLUCOSE||123|mg/dL||H|||F|||20260101",
+      "OBX|2|TX|NOTE^Note||Spoke with JOHN DOE, prior MRN 99999, SSN 111-22-3333||||||F|||20260101",
+      "SPM|1|SPEC01|||||||||||||||20260103^20260104|20260104",
+      'ZPI|Custom Z note referencing 99999 and DOE^JOHN|""',
+    ].join("\n");
+
+    const pseudoRes = deidentify(hl7Repro, {
+      profile: "hipaa",
+      mode: "pseudonymize",
+      secret: "repro-secret",
+    });
+
+    for (const leaked of [
+      "99999",
+      "ACCT777",
+      "JOHNNY",
+      "D1234567",
+      "PEORIA",
+      "61602",
+      "SANGAMON",
+      "APT 4",
+      "987654321",
+      "111223333",
+      "111-22-3333",
+      "444556666",
+      "20260101",
+      "20260102",
+      "20260103",
+      "20260104",
+      "JOHN DOE",
+      "INS9988",
+    ]) {
+      expect(pseudoRes.output).not.toContain(leaked);
+    }
+
+    // Generalized ZIPs and Safe Harbor year-only dates are retained while structure stays aligned.
+    expect(pseudoRes.output).toContain("62700");
+    expect(pseudoRes.output).toContain("61600");
+    expect(pseudoRes.output).toContain('PID|1||[MRN_01]||[PATIENT_01]|""|');
+    // Quantitative glucose reading 123 must NOT be rewritten by house number "123 MAIN ST"
+    expect(pseudoRes.output).toContain("OBX|1|NM|GLUCOSE||123|mg/dL||H|||F|||2026");
+    // Explicit null "" in ZPI field 2 stays untouched
+    expect(pseudoRes.output.endsWith('|""')).toBe(true);
+    // MRG-1 token matches propagated MRN token in OBX-5 and ZPI-1
+    const mrgLine = pseudoRes.output.split("\n").find((l) => l.startsWith("MRG|")) ?? "";
+    const mrgToken = mrgLine.split("|")[1] ?? "";
+    expect(mrgToken).toMatch(/^\[MRN_\d+\]$/);
+    const zpiLine = pseudoRes.output.split("\n").find((l) => l.startsWith("ZPI|")) ?? "";
+    expect(zpiLine).toContain(mrgToken);
+
+    // Date-shift mode shifts EVN-2, ORC-9, GT1-8, OBX-14, SPM-17 consistently per subject
+    const shiftRes = deidentify(hl7Repro, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "repro-secret",
+    });
+    expect(shiftRes.output).not.toContain("20260101");
+    expect(shiftRes.output).not.toContain("987654321");
+    expect(shiftRes.output).not.toContain("111223333");
+    const evnShifted =
+      shiftRes.output
+        .split("\n")
+        .find((l) => l.startsWith("EVN|"))
+        ?.split("|")[2] ?? "";
+    const obxShifted =
+      shiftRes.output
+        .split("\n")
+        .find((l) => l.startsWith("OBX|1|"))
+        ?.split("|")[14] ?? "";
+    expect(evnShifted.slice(0, 8)).toBe(obxShifted.slice(0, 8));
   });
 });

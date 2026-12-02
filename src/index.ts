@@ -36,7 +36,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.15.0";
+export const APP_VERSION = "0.16.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -99,7 +99,7 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
   const requestedFormat: InputFormat = options.format ?? "auto";
   const format = requestedFormat === "auto" ? detectInputFormat(input) : requestedFormat;
   const secret = options.secret ?? "phiguard-local-key";
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
   const vault = new TokenVault(profile, mode, options.vault);
   const subjectId = options.subjectId ?? "default-subject";

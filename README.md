@@ -11,7 +11,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ```bash
-npx phiguard scan ./clinical-fixtures
+# Install via Homebrew (macOS/Linux), Scoop (Windows), or build locally from source
+brew install tranhoangtu-it/tap/phiguard
+# or:
+git clone https://github.com/tranhoangtu-it/phiguard.git && cd phiguard && npm ci && npm run build
+node dist/cli.cjs scan ./clinical-fixtures
 ```
 
 **[Try the 100% Offline Browser Playground](https://tranhoangtu-it.github.io/phiguard/)** — inspect, de-identify, validate, and re-hydrate FHIR R4 Bundles, HL7v2 messages, and Vietnam QĐ 4750 XML directly in your browser with zero uploads and zero network calls.
@@ -41,7 +45,7 @@ Healthcare engineering teams adopting AI agents and building EHR/HIS pipelines h
 |---|---|---|---|
 | **Checksums & Formats** | SSN, NPI (`80840` Luhn), DEA check-digit, Medicare MBI, 17 ZIP-3 regions | 15-char BHYT (42 prefixes), 12-digit CCCD (`001–096`), `+84`/VN phone, `XML1–XML15` + Base64 `<NOIDUNGFILE>` | 12-digit MyNumber (`個人番号` Mod-11), postal `〒`, JP phone, `患者氏名` / `カルテ番号` |
 | **FHIR R4/R5 AST & Bulk NDJSON** | Consistent `id`/`Reference` rewriting (JSON Bundles & `.ndjson` `$export` streams), `text.div` XHTML & Base64 `Attachment.data` scrubbing, `meta.security`, `age > 89 -> 1900` | BHYT/CCCD identifiers, localized clinic labels & narrative scrubbing | `JP-Core` patient/practitioner names, Karte IDs, `MyNumber` identifiers |
-| **HL7 v2.x (`ADT`/`ORU`)** | Preserves `MSH` delimiters; scrubs `PID`, `NK1`, `GT1`, `IN1`, `PV1`, `OBR`, `OBX`, `NTE` | Free-text Vietnamese PHI inside `OBX-5` / `NTE-3` | Free-text Japanese PHI inside `OBX-5` / `NTE-3` |
+| **HL7 v2.x (`ADT`/`ORU`)** | Preserves `MSH` encoding delimiters (`|^~\&`) & field alignment; splits `~` repetitions & `^` sub-components (incl. apt/suite & county); scrubs `EVN`, `PID` (`9/20/21/23/29`), `MRG`, `NK1` (`6/16/33/37`), `GT1` (`2/7/8/19`), `IN1` (`12/13/18/19/49`), `IN2`, `PV1`, `ORC`, `OBR`, `OBX`, `SPM` & cross-field/Z-segment known PHI | Free-text & cross-field Vietnamese PHI inside `OBX-5` / `NTE-3` / `Z*` | Free-text & cross-field Japanese PHI inside `OBX-5` / `NTE-3` / `Z*` |
 | **De-identification Modes** | `redact`, `pseudonymize` (HMAC-SHA256 `TokenVault`), `date-shift` (exact interval preservation) | Same + round-trip Base64 XML preservation | Same + consistent entity tokens |
 | **CI/CD & AI Agent Integration** | SARIF 2.1.0, Markdown, JUnit XML, JSON, `--fail-on`, `--min-score`, GitHub Action `@v1`, Stdio MCP Server | Same | Same |
 
@@ -49,16 +53,18 @@ Healthcare engineering teams adopting AI agents and building EHR/HIS pipelines h
 
 ## Quick Start
 
+Install the standalone `cli.cjs` binary via Homebrew (`brew install tranhoangtu-it/tap/phiguard`), Scoop (`scoop bucket add tranhoangtu-it https://github.com/tranhoangtu-it/scoop-bucket && scoop install phiguard`), [GitHub Releases](https://github.com/tranhoangtu-it/phiguard/releases), or clone and build (`git clone https://github.com/tranhoangtu-it/phiguard.git && npm ci && npm run build`, then run `node dist/cli.cjs` wherever `phiguard` is shown below):
+
 ```bash
 # Audit files or directories across all profiles (exit 1 if >= high severity)
-npx phiguard scan ./fixtures --profile all --fail-on high
+phiguard scan ./fixtures --profile all --fail-on high
 
 # Export SARIF 2.1.0 or Markdown compliance reports
-npx phiguard scan ./fixtures --sarif -o phiguard.sarif
-npx phiguard scan ./fixtures --markdown --summary-only -o COMPLIANCE.md
+phiguard scan ./fixtures --sarif -o phiguard.sarif
+phiguard scan ./fixtures --markdown --summary-only -o COMPLIANCE.md
 
 # De-identify FHIR R4 Bundle with deterministic date shifting & HMAC-signed TokenVault
-npx phiguard clean patient-bundle.json \
+phiguard clean patient-bundle.json \
   --profile hipaa \
   --mode date-shift \
   --secret "$VAULT_SECRET" \
@@ -66,58 +72,58 @@ npx phiguard clean patient-bundle.json \
   -o patient-bundle.safe.json
 
 # Restore authorized records using the HMAC-verified TokenVault
-npx phiguard reidentify patient-bundle.safe.json --vault vault.json --secret "$VAULT_SECRET"
+phiguard reidentify patient-bundle.safe.json --vault vault.json --secret "$VAULT_SECRET"
 
 # Clean FHIR Bulk Data ($export .ndjson) preserving cross-line Patient/Encounter references
-npx phiguard clean bulk-export.ndjson --profile hipaa --mode pseudonymize -o bulk-export.safe.ndjson
+phiguard clean bulk-export.ndjson --profile hipaa --mode pseudonymize -o bulk-export.safe.ndjson
 
 # Clean clinical EHR CSV/TSV exports while preserving numeric vitals/labs & per-patient date intervals
-npx phiguard clean patient-cohort.csv --profile hipaa --mode date-shift -o patient-cohort.safe.csv
+phiguard clean patient-cohort.csv --profile hipaa --mode date-shift -o patient-cohort.safe.csv
 
 # Clean HL7 C-CDA / CDA R2 clinical documents preserving LOINC codes & template OIDs
-npx phiguard clean discharge-summary.ccda --profile hipaa --mode date-shift -o discharge-summary.safe.ccda
+phiguard clean discharge-summary.ccda --profile hipaa --mode date-shift -o discharge-summary.safe.ccda
 
 # Clean ASC X12N 837/835/270/271 EDI healthcare claims preserving ISA/GS/ST/SE envelopes, ICD-10 (HI), CPT (SV1) & SE01 counts
-npx phiguard clean claim.x12 --profile hipaa --mode date-shift -o claim.safe.x12
+phiguard clean claim.x12 --profile hipaa --mode date-shift -o claim.safe.x12
 
 # Clean NCPDP SCRIPT XML e-Prescriptions (NewRx / RxRenewalRequest / RxChangeRequest) preserving NDC/RxNorm drugs & ICD-10 codes
-npx phiguard clean newrx.xml --profile hipaa --mode date-shift -o newrx.safe.xml
+phiguard clean newrx.xml --profile hipaa --mode date-shift -o newrx.safe.xml
 
 # Clean ASTM E1394 / CLSI LIS2-A2 clinical laboratory analyzer frames preserving test IDs, R| results, units & abnormal flags
-npx phiguard clean lab-results.astm --profile hipaa --mode date-shift -o lab-results.safe.astm
+phiguard clean lab-results.astm --profile hipaa --mode date-shift -o lab-results.safe.astm
 
 # Clean CDISC ODM-XML 1.3 clinical trial / EDC exports preserving ItemOIDs & quantitative endpoints while shifting visit dates per SubjectKey
-npx phiguard clean study-data.odm --profile hipaa --mode date-shift -o study-data.safe.odm
+phiguard clean study-data.odm --profile hipaa --mode date-shift -o study-data.safe.odm
 
 # Clean OHDSI OMOP CDM v5.4 research tables & clinical notes preserving *_concept_id, measurements & longitudinal intervals
-npx phiguard clean omop-cohort.json --profile hipaa --mode date-shift -o omop-cohort.safe.json
+phiguard clean omop-cohort.json --profile hipaa --mode date-shift -o omop-cohort.safe.json
 
 # Clean openEHR RM Canonical JSON compositions preserving archetype_node_id, template_id & DV_QUANTITY vitals
-npx phiguard clean openehr-composition.json --profile hipaa --mode date-shift -o openehr-composition.safe.json
+phiguard clean openehr-composition.json --profile hipaa --mode date-shift -o openehr-composition.safe.json
 
 # Clean ICH E2B(R2/R3) Pharmacovigilance ICSR safety reports preserving MedDRA codes, medicinal products & onset-to-report intervals
-npx phiguard clean safety-report.e2b --profile hipaa --mode date-shift -o safety-report.safe.e2b
+phiguard clean safety-report.e2b --profile hipaa --mode date-shift -o safety-report.safe.e2b
 
 # Clean GA4GH Phenopackets v2 (ISO 4454) clinical genomics packets preserving HPO/MONDO/HGNC/VCF coordinates & age >89 Safe Harbor caps
-npx phiguard clean case.phenopacket --profile hipaa --mode date-shift -o case.safe.phenopacket
+phiguard clean case.phenopacket --profile hipaa --mode date-shift -o case.safe.phenopacket
 
 # Clean CDISC Dataset-JSON v1.1 / v1.0 clinical trial exports preserving SDTM columns, MedDRA codes & per-subject intervals
-npx phiguard clean ae.djson --profile hipaa --mode date-shift -o ae.safe.djson
+phiguard clean ae.djson --profile hipaa --mode date-shift -o ae.safe.djson
 
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
-npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
+phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 
 # Validate FHIR R4 structural referential integrity + HIPAA Safe Harbor compliance
-npx phiguard validate patient-bundle.safe.json --profile hipaa
+phiguard validate patient-bundle.safe.json --profile hipaa
 
 # Clean Vietnam MOH QD 4750 BHYT XML (including Base64 NOIDUNGFILE payloads)
-npx phiguard clean claim-4750.xml --profile vn-byt --mode pseudonymize -o claim-4750.safe.xml
+phiguard clean claim-4750.xml --profile vn-byt --mode pseudonymize -o claim-4750.safe.xml
 
 # Install Git pre-commit (--staged) + Claude Code PreToolUse PHI blocker + .mcp.json
-npx phiguard guard install
+phiguard guard install
 
 # Generate a dynamic Shields.io compliance badge for your README
-npx phiguard scan ./fixtures --badge
+phiguard scan ./fixtures --badge
 ```
 
 ---

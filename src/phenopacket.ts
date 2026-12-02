@@ -761,7 +761,7 @@ export function processPhenopacketJson(
 
   const parsed = JSON.parse(trimmed) as unknown;
   const findings: PhiFinding[] = [];
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
 
   if (Array.isArray(parsed)) {

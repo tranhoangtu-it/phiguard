@@ -468,7 +468,7 @@ export function processClinicalCsv(
   const header = rows[0] ?? [];
   const normalizedHeaders = header.map((h) => normalizeCsvHeader(h));
   const findings: PhiFinding[] = [];
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
 
   const outRows: string[][] = [header];

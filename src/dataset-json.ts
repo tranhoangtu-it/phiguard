@@ -571,7 +571,7 @@ export function processDatasetJson(
     mode,
     secret,
     defaultShiftDays,
-    referenceYear: options.referenceYear ?? 2026,
+    referenceYear: options.referenceYear ?? new Date().getUTCFullYear(),
     capAgeOver89: options.capAgeOver89 ?? (profile === "hipaa" || profile === "all"),
     vault,
     findings,

@@ -314,7 +314,7 @@ function transformOmopRow(
   findings: PhiFinding[],
   options: OmopProcessOptions,
 ): Record<string, unknown> {
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
   const personKey =
     row.person_id !== undefined && row.person_id !== null

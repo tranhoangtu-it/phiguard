@@ -342,7 +342,7 @@ export function processX12Edi(
   }
 
   const segments = parseX12Segments(input, delimiters);
-  const referenceYear = options.referenceYear ?? 2026;
+  const referenceYear = options.referenceYear ?? new Date().getUTCFullYear();
   const capAgeOver89 = options.capAgeOver89 ?? true;
   const subjectId = options.subjectId ?? extractPrimarySubjectId(segments) ?? "x12-default-subject";
   const shiftDays = options.shiftDays ?? deriveShiftDays(secret, subjectId);
