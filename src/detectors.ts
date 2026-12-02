@@ -12,6 +12,7 @@ import {
 } from "./checksums.js";
 import { isClinicalCsv } from "./csv.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
+import { isE2bSafetyReport } from "./e2b.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
@@ -539,6 +540,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
     if (isOmopCdm(trimmed)) {
       return "omop";
     }
+    if (isE2bSafetyReport(trimmed)) {
+      return "e2b";
+    }
   }
   if (
     trimmed.startsWith("<") &&
@@ -548,6 +552,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
       trimmed.includes("<NOIDUNGFILE"))
   ) {
     return "vn-xml";
+  }
+  if (isE2bSafetyReport(trimmed)) {
+    return "e2b";
   }
   if (isNcpdpScriptXml(trimmed)) {
     return "ncpdp";

@@ -16,6 +16,7 @@ export type InputFormat =
   | "odm"
   | "omop"
   | "openehr"
+  | "e2b"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

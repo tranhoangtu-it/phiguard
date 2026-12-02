@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.12.0");
+    expect(APP_VERSION).toBe("0.13.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1377,6 +1377,133 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain("openEHR-EHR-COMPOSITION.encounter.v1");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies ICH E2B(R2/R3) ICSR XML & JSON preserving MedDRA codes, drugs & onset intervals (v0.13.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "e2b-icsr");
+    expect(preset).toBeDefined();
+    const e2bXml = preset?.content ?? "";
+
+    expect(detectInputFormat(e2bXml)).toBe("e2b");
+    const initialScan = scan(e2bXml, { profile: "hipaa" });
+    expect(initialScan.format).toBe("e2b");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(10);
+
+    const shifted = deidentify(e2bXml, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "e2b-unit-key",
+    });
+    expect(shifted.format).toBe("e2b");
+    expect(shifted.output).not.toContain("Dr. Hannah");
+    expect(shifted.output).not.toContain("MRN-992184");
+    expect(shifted.output).not.toContain("Eleanor Vance");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("742 Evergreen Terrace");
+    expect(shifted.output).not.toContain("94107");
+    expect(shifted.output).toContain("94100");
+    expect(shifted.output).toContain("<patientbirthdate>19000101</patientbirthdate>");
+    expect(shifted.output).toContain("<patientonsetage>90+</patientonsetage>");
+    expect(shifted.output).toContain("<reactionmeddrapt>10002272</reactionmeddrapt>");
+    expect(shifted.output).toContain("<medicinalproduct>CEFTAZIDIME</medicinalproduct>");
+
+    const rxMatch = shifted.output.match(/<reactionstartdate>(\d{8})<\/reactionstartdate>/);
+    const rcMatch = shifted.output.match(/<receiptdate>(\d{8})<\/receiptdate>/);
+    expect(rxMatch?.[1]).toBeTruthy();
+    expect(rcMatch?.[1]).toBeTruthy();
+    const rxMs = Date.UTC(
+      Number(rxMatch?.[1]?.slice(0, 4)),
+      Number(rxMatch?.[1]?.slice(4, 6)) - 1,
+      Number(rxMatch?.[1]?.slice(6, 8)),
+    );
+    const rcMs = Date.UTC(
+      Number(rcMatch?.[1]?.slice(0, 4)),
+      Number(rcMatch?.[1]?.slice(4, 6)) - 1,
+      Number(rcMatch?.[1]?.slice(6, 8)),
+    );
+    expect(Math.round((rcMs - rxMs) / 86_400_000)).toBe(3);
+
+    const redacted = deidentify(e2bXml, {
+      profile: "hipaa",
+      mode: "redact",
+    });
+    expect(redacted.output).toContain("<patientbirthdate>19000101</patientbirthdate>");
+    expect(redacted.output).toContain("<patientonsetage>90+</patientonsetage>");
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    const e2bJson = JSON.stringify({
+      ichicsr: {
+        safetyreport: {
+          safetyreportid: "US-BETA-2026-441",
+          receiptdate: "2026-05-10",
+          patient: {
+            patientinitial: "J.D.",
+            patientbirthdate: "1985-02-14",
+            reaction: [{ reactionmeddrapt: "10042434", reactionstartdate: "2026-05-08" }],
+          },
+        },
+      },
+    });
+    expect(detectInputFormat(e2bJson)).toBe("e2b");
+    const jsonCleaned = deidentify(e2bJson, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "e2b-json-key",
+    });
+    expect(jsonCleaned.format).toBe("e2b");
+    expect(jsonCleaned.output).not.toContain("J.D.");
+    expect(jsonCleaned.output).toContain('"reactionmeddrapt": "10042434"');
+
+    // MCP & CLI --format e2b E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 95,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: e2bXml,
+          profile: "hipaa",
+          mode: "redact",
+          format: "e2b",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("e2b");
+    expect(mcpData.output).toContain("<medicinalproduct>CEFTAZIDIME</medicinalproduct>");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-e2b-"));
+    try {
+      const inFile = path.join(tmpDir, "case.e2b");
+      const outFile = path.join(tmpDir, "case.safe.e2b");
+      fs.writeFileSync(inFile, e2bXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "e2b",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain("<reactionmeddrapt>10002272</reactionmeddrapt>");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
