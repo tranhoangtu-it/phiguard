@@ -98,6 +98,9 @@ npx phiguard clean openehr-composition.json --profile hipaa --mode date-shift -o
 # Clean ICH E2B(R2/R3) Pharmacovigilance ICSR safety reports preserving MedDRA codes, medicinal products & onset-to-report intervals
 npx phiguard clean safety-report.e2b --profile hipaa --mode date-shift -o safety-report.safe.e2b
 
+# Clean GA4GH Phenopackets v2 (ISO 4454) clinical genomics packets preserving HPO/MONDO/HGNC/VCF coordinates & age >89 Safe Harbor caps
+npx phiguard clean case.phenopacket --profile hipaa --mode date-shift -o case.safe.phenopacket
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

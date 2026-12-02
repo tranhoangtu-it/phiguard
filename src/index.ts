@@ -17,6 +17,7 @@ import { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml, processCdiscOdmXml } from "./odm.js";
 import { isOmopCdm, processOmopCdm } from "./omop.js";
 import { isOpenEhrComposition, processOpenEhrComposition } from "./openehr.js";
+import { isPhenopacketJson, processPhenopacketJson } from "./phenopacket.js";
 import type {
   DeidentifyOptions,
   DeidentifyResult,
@@ -34,7 +35,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.13.0";
+export const APP_VERSION = "0.14.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -68,6 +69,11 @@ export {
   isOpenEhrComposition,
   processOpenEhrComposition,
 } from "./openehr.js";
+export {
+  SAMPLE_PHENOPACKET,
+  isPhenopacketJson,
+  processPhenopacketJson,
+} from "./phenopacket.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -197,6 +203,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "e2b") {
     const res = processE2bSafetyReport(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "phenopacket") {
+    const res = processPhenopacketJson(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

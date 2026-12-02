@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.13.0");
+    expect(APP_VERSION).toBe("0.14.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1504,6 +1504,161 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain("<reactionmeddrapt>10002272</reactionmeddrapt>");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies GA4GH Phenopackets v2 (ISO 4454) preserving ontologies, VCF alleles & onset intervals (v0.14.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "phenopacket-v2");
+    expect(preset).toBeDefined();
+    const packetJson = preset?.content ?? "";
+
+    expect(detectInputFormat(packetJson)).toBe("phenopacket");
+    const initialScan = scan(packetJson, { profile: "hipaa" });
+    expect(initialScan.format).toBe("phenopacket");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(8);
+
+    const shifted = deidentify(packetJson, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "phenopacket-unit-key",
+    });
+    expect(shifted.format).toBe("phenopacket");
+    const shiftedObj = JSON.parse(shifted.output) as {
+      id: string;
+      subject: {
+        id: string;
+        alternateIds: string[];
+        dateOfBirth: string;
+        timeAtLastEncounter: { age: { iso8601duration: string }; timestamp: string };
+        sex: string;
+        karyotypicSex: string;
+      };
+      phenotypicFeatures: Array<{ type: { id: string; label: string }; description: string }>;
+      biosamples: Array<{ timeOfCollection: { timestamp: string }; description: string }>;
+      interpretations: Array<{
+        diagnosis: {
+          disease: { id: string };
+          genomicInterpretations: Array<{
+            variantInterpretation: {
+              variationDescriptor: {
+                geneContext: { symbol: string };
+                vcfRecord: { pos: number; ref: string; alt: string };
+              };
+            };
+          }>;
+        };
+      }>;
+      files: Array<{ uri: string }>;
+      metaData: {
+        created: string;
+        createdBy: string;
+        submittedBy: string;
+        phenopacketSchemaVersion: string;
+      };
+    };
+
+    expect(shiftedObj.subject.id).not.toContain("PT-884210");
+    expect(shiftedObj.subject.alternateIds[0]).not.toContain("MRN-992184");
+    expect(shiftedObj.subject.dateOfBirth).toBe("1900-01-01");
+    expect(shiftedObj.subject.timeAtLastEncounter.age.iso8601duration).toBe("P90Y");
+    expect(shiftedObj.subject.sex).toBe("FEMALE");
+    expect(shiftedObj.subject.karyotypicSex).toBe("XX");
+    expect(shiftedObj.phenotypicFeatures[0]?.type.id).toBe("HP:0001250");
+    expect(shiftedObj.phenotypicFeatures[0]?.description).not.toContain("Eleanor Vance");
+    expect(shiftedObj.biosamples[0]?.description).not.toContain("123-45-6789");
+    expect(shiftedObj.interpretations[0]?.diagnosis.disease.id).toBe("MONDO:0005015");
+    expect(
+      shiftedObj.interpretations[0]?.diagnosis.genomicInterpretations[0]?.variantInterpretation
+        .variationDescriptor.geneContext.symbol,
+    ).toBe("SCN1A");
+    expect(
+      shiftedObj.interpretations[0]?.diagnosis.genomicInterpretations[0]?.variantInterpretation
+        .variationDescriptor.vcfRecord.pos,
+    ).toBe(166041234);
+    expect(shiftedObj.files[0]?.uri).toMatch(/\.vcf\.gz$/);
+    expect(shiftedObj.files[0]?.uri).not.toContain("Eleanor_Vance");
+    expect(shiftedObj.metaData.createdBy).not.toContain("Hannah Lin");
+    expect(shiftedObj.metaData.submittedBy).not.toContain("UCSF Medical Center");
+    expect(shiftedObj.metaData.phenopacketSchemaVersion).toBe("2.0");
+
+    // Preserve 2-day interval between biosample collection and last encounter
+    const colMs = Date.parse(shiftedObj.biosamples[0]?.timeOfCollection.timestamp ?? "");
+    const encMs = Date.parse(shiftedObj.subject.timeAtLastEncounter.timestamp);
+    expect(Math.round((encMs - colMs) / 86_400_000)).toBe(2);
+
+    // Strict Safe Harbor redaction achieves score 100 on re-scan
+    const redacted = deidentify(packetJson, { profile: "hipaa", mode: "redact" });
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // Family wrapper support
+    const familyPayload = JSON.stringify({
+      id: "FAM-2026-07",
+      proband: JSON.parse(packetJson),
+      pedigree: {
+        persons: [
+          { familyId: "FAM-2026-07", individualId: "PT-884210", paternalId: "0", maternalId: "0" },
+        ],
+      },
+      metaData: {
+        createdBy: "Dr. Tran",
+        submittedBy: "Genomics Core",
+        phenopacketSchemaVersion: "2.0",
+      },
+    });
+    expect(detectInputFormat(familyPayload)).toBe("phenopacket");
+    const famClean = deidentify(familyPayload, { profile: "hipaa", mode: "redact" });
+    expect(famClean.output).not.toContain("FAM-2026-07");
+    expect(famClean.output).not.toContain("Dr. Tran");
+
+    // MCP & CLI --format phenopacket E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 96,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: packetJson,
+          profile: "hipaa",
+          mode: "redact",
+          format: "phenopacket",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("phenopacket");
+    expect(mcpData.output).toContain("HP:0001250");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-phenopacket-"));
+    try {
+      const inFile = path.join(tmpDir, "case.phenopacket");
+      const outFile = path.join(tmpDir, "case.safe.phenopacket");
+      fs.writeFileSync(inFile, packetJson, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "phenopacket",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain("MONDO:0005015");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

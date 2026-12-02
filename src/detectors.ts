@@ -18,6 +18,7 @@ import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
 import { isOmopCdm } from "./omop.js";
 import { isOpenEhrComposition } from "./openehr.js";
+import { isPhenopacketJson } from "./phenopacket.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -536,6 +537,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
     }
     if (isOpenEhrComposition(trimmed)) {
       return "openehr";
+    }
+    if (isPhenopacketJson(trimmed)) {
+      return "phenopacket";
     }
     if (isOmopCdm(trimmed)) {
       return "omop";

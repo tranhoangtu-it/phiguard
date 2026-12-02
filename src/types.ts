@@ -17,6 +17,7 @@ export type InputFormat =
   | "omop"
   | "openehr"
   | "e2b"
+  | "phenopacket"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

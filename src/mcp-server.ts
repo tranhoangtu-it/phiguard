@@ -53,6 +53,7 @@ export const MCP_TOOLS = [
             "omop",
             "openehr",
             "e2b",
+            "phenopacket",
             "vn-xml",
             "csv",
           ],
@@ -65,7 +66,7 @@ export const MCP_TOOLS = [
   {
     name: "phiguard_deidentify",
     description:
-      "De-identify or pseudonymize clinical payloads (FHIR R4/R5 preserving References, HL7v2, HL7 C-CDA XML, NCPDP SCRIPT XML, ASC X12N, ASTM LIS2-A2, CDISC ODM-XML, OHDSI OMOP CDM v5.4, openEHR Canonical JSON, ICH E2B ICSR, VN XML4750 incl. Base64 NOIDUNGFILE, CSV/TSV, or text) and return a signed TokenVault.",
+      "De-identify or pseudonymize clinical payloads (FHIR R4/R5 preserving References, HL7v2, HL7 C-CDA XML, NCPDP SCRIPT XML, ASC X12N, ASTM LIS2-A2, CDISC ODM-XML, OHDSI OMOP CDM v5.4, openEHR Canonical JSON, ICH E2B ICSR, GA4GH Phenopackets v2, VN XML4750 incl. Base64 NOIDUNGFILE, CSV/TSV, or text) and return a signed TokenVault.",
     inputSchema: {
       type: "object",
       properties: {
@@ -88,6 +89,7 @@ export const MCP_TOOLS = [
             "omop",
             "openehr",
             "e2b",
+            "phenopacket",
             "vn-xml",
             "csv",
           ],
