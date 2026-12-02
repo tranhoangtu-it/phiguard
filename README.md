@@ -77,6 +77,9 @@ npx phiguard clean patient-cohort.csv --profile hipaa --mode date-shift -o patie
 # Clean HL7 C-CDA / CDA R2 clinical documents preserving LOINC codes & template OIDs
 npx phiguard clean discharge-summary.ccda --profile hipaa --mode date-shift -o discharge-summary.safe.ccda
 
+# Clean ASC X12N 837/835/270/271 EDI healthcare claims preserving ISA/GS/ST/SE envelopes, ICD-10 (HI), CPT (SV1) & SE01 counts
+npx phiguard clean claim.x12 --profile hipaa --mode date-shift -o claim.safe.x12
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

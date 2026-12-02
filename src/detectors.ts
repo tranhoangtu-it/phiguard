@@ -22,6 +22,7 @@ import type {
   Severity,
 } from "./types.js";
 import type { TokenVault } from "./vault.js";
+import { isX12Edi } from "./x12.js";
 
 interface InternalPhiRule extends PhiRule {
   pattern: RegExp;
@@ -507,6 +508,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   const trimmed = content.trimStart();
   if (trimmed.startsWith("MSH|")) {
     return "hl7v2";
+  }
+  if (isX12Edi(trimmed)) {
+    return "x12";
   }
   if (trimmed.startsWith("{")) {
     try {

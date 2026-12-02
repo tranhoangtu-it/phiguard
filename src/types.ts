@@ -10,6 +10,7 @@ export type InputFormat =
   | "hl7v2"
   | "vn-xml"
   | "cda"
+  | "x12"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

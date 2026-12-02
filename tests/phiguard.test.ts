@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.6.0");
+    expect(APP_VERSION).toBe("0.7.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -792,6 +792,107 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("Eleanor");
       expect(written).toContain('<value value="6.8" unit="%"/>');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects & de-identifies ASC X12N 837P/835 EDI claims preserving envelopes & clinical/billing codes", () => {
+    const x12Claim = [
+      "ISA*00*          *00*          *ZZ*SUBMITTERID    *ZZ*PAYERID        *260301*0830*^*00501*000000905*0*P*:~",
+      "GS*HC*SUBMITTERID*PAYERID*20260301*0830*1*X*005010X222A1~",
+      "ST*837*0001*005010X222A1~",
+      "BHT*0019*00*BATCH001*20260301*0830*CH~",
+      "NM1*IL*1*VANCE*ELEANOR*M***MI*W123456789~",
+      "N3*742 EVERGREEN TERRACE*APT 4B~",
+      "N4*BOSTON*MA*03601~",
+      "DMG*D8*19300412*F~",
+      "REF*SY*123456789~",
+      "PER*IC*ELEANOR VANCE*TE*6175550199*EM*eleanor@example.org~",
+      "CLM*CLAIM9001*420.00***11:B:1*Y*A*Y*Y~",
+      "DTP*435*D8*20260301~",
+      "DTP*096*D8*20260305~",
+      "DTP*472*RD8*20260301-20260305~",
+      "HI*ABK:E119~",
+      "SV1*HC:99214*210.00*UN*1***1~",
+      "SE*15*0001~",
+      "GE*1*1~",
+      "IEA*1*000000905~",
+    ].join("\n");
+
+    const detected = scan(x12Claim, { profile: "hipaa" });
+    expect(detected.format).toBe("x12");
+    expect(detected.findings.length).toBeGreaterThanOrEqual(8);
+
+    const shifted = deidentify(x12Claim, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "x12-unit-key",
+    });
+    expect(shifted.format).toBe("x12");
+    expect(shifted.output).toContain("ST*837*0001*005010X222A1~");
+    expect(shifted.output).toContain("CLM*CLAIM9001*420.00***11:B:1*Y*A*Y*Y~");
+    expect(shifted.output).toContain("HI*ABK:E119~");
+    expect(shifted.output).toContain("SV1*HC:99214*210.00*UN*1***1~");
+    expect(shifted.output).toContain("SE*15*0001~");
+    expect(shifted.output).toContain("DMG*D8*19000101*F~");
+    expect(shifted.output).toContain("N4*[ADDR_");
+    expect(shifted.output).toContain("*MA*00000~");
+    expect(shifted.output).not.toContain("VANCE");
+    expect(shifted.output).not.toContain("ELEANOR");
+    expect(shifted.output).not.toContain("W123456789");
+    expect(shifted.output).not.toContain("123456789");
+    expect(shifted.output).not.toContain("6175550199");
+    expect(shifted.output).not.toContain("eleanor@example.org");
+
+    // Preserve exact 4-day clinical stay interval across Admission (435) and Discharge (096) & RD8
+    const admMatch = shifted.output.match(/DTP\*435\*D8\*(\d{8})~/);
+    const disMatch = shifted.output.match(/DTP\*096\*D8\*(\d{8})~/);
+    const rd8Match = shifted.output.match(/DTP\*472\*RD8\*(\d{8})-(\d{8})~/);
+    expect(admMatch?.[1]).toHaveLength(8);
+    expect(disMatch?.[1]).toHaveLength(8);
+    expect(rd8Match?.[1]).toBe(admMatch?.[1]);
+    expect(rd8Match?.[2]).toBe(disMatch?.[1]);
+    const admMs = Date.UTC(
+      Number(admMatch?.[1]?.slice(0, 4)),
+      Number(admMatch?.[1]?.slice(4, 6)) - 1,
+      Number(admMatch?.[1]?.slice(6, 8)),
+    );
+    const disMs = Date.UTC(
+      Number(disMatch?.[1]?.slice(0, 4)),
+      Number(disMatch?.[1]?.slice(4, 6)) - 1,
+      Number(disMatch?.[1]?.slice(6, 8)),
+    );
+    expect(Math.round((disMs - admMs) / 86_400_000)).toBe(4);
+
+    // 3-digit Safe Harbor ZIP for standard prefix (94107 -> 94100) + strict redact
+    const redacted = deidentify(x12Claim.replace("03601", "94107"), {
+      profile: "hipaa",
+      mode: "redact",
+    });
+    expect(redacted.output).toContain("*MA*[REDACTED_ZIP]~");
+    expect(redacted.output).toContain("DMG*D8*[REDACTED_DOB]*F~");
+
+    // Verify PLAYGROUND_PRESETS & re-scan hygiene on redacted output
+    expect(PLAYGROUND_PRESETS.some((p) => p.id === "x12-837p")).toBe(true);
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // CLI clean test on .x12 file
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-x12-"));
+    try {
+      const inFile = path.join(tmpDir, "claim.x12");
+      const outFile = path.join(tmpDir, "claim.safe.x12");
+      fs.writeFileSync(inFile, x12Claim, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--profile", "hipaa", "--mode", "redact", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("ELEANOR");
+      expect(written).toContain("HI*ABK:E119~");
+      expect(written).toContain("SE*15*0001~");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
