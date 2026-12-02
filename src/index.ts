@@ -19,6 +19,7 @@ import { isCdiscOdmXml, processCdiscOdmXml } from "./odm.js";
 import { isOmopCdm, processOmopCdm } from "./omop.js";
 import { isOpenEhrComposition, processOpenEhrComposition } from "./openehr.js";
 import { isPhenopacketJson, processPhenopacketJson } from "./phenopacket.js";
+import { isRedcapJson, processRedcapJson } from "./redcap.js";
 import type {
   DeidentifyOptions,
   DeidentifyResult,
@@ -36,7 +37,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.16.0";
+export const APP_VERSION = "0.17.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -80,6 +81,11 @@ export {
   isDatasetJson,
   processDatasetJson,
 } from "./dataset-json.js";
+export {
+  SAMPLE_REDCAP_EXPORT,
+  isRedcapJson,
+  processRedcapJson,
+} from "./redcap.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -227,6 +233,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "dataset-json") {
     const res = processDatasetJson(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "redcap") {
+    const res = processRedcapJson(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

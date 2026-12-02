@@ -20,6 +20,7 @@ import { isCdiscOdmXml } from "./odm.js";
 import { isOmopCdm } from "./omop.js";
 import { isOpenEhrComposition } from "./openehr.js";
 import { isPhenopacketJson } from "./phenopacket.js";
+import { isRedcapJson } from "./redcap.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -544,6 +545,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
     }
     if (isDatasetJson(trimmed)) {
       return "dataset-json";
+    }
+    if (isRedcapJson(trimmed)) {
+      return "redcap";
     }
     if (isOmopCdm(trimmed)) {
       return "omop";

@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.16.0");
+    expect(APP_VERSION).toBe("0.17.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1863,5 +1863,138 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
         .find((l) => l.startsWith("OBX|1|"))
         ?.split("|")[14] ?? "";
     expect(evnShifted.slice(0, 8)).toBe(obxShifted.slice(0, 8));
+  });
+
+  it("auto-detects and de-identifies REDCap flat and EAV clinical research JSON exports preserving events & intervals (v0.17.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "redcap");
+    expect(preset).toBeDefined();
+    const redcapText = preset?.content ?? "";
+
+    expect(detectInputFormat(redcapText)).toBe("redcap");
+    const initialScan = scan(redcapText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("redcap");
+    expect(initialScan.findings.some((f) => f.ruleId === "redcap-record-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "redcap-age-over-89")).toBe(true);
+
+    const shifted = deidentify(redcapText, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "redcap-unit-key",
+    });
+    expect(shifted.format).toBe("redcap");
+    expect(shifted.output).not.toContain("REDCAP-SUBJ-402");
+    expect(shifted.output).not.toContain("Evelyn");
+    expect(shifted.output).not.toContain("Harper");
+    expect(shifted.output).not.toContain("MRN-774920");
+    expect(shifted.output).not.toContain("evelyn.harper@example.org");
+    expect(shifted.output).not.toContain("810 Pine Street");
+
+    const rows = JSON.parse(shifted.output) as Array<{
+      record_id: string;
+      redcap_event_name: string;
+      dob?: string;
+      age_years?: number;
+      consent_date?: string;
+      visit_date?: string;
+      systolic_bp?: number;
+      hba1c_pct?: number;
+      demographics_complete?: string;
+      lab_followup_complete?: string;
+    }>;
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.record_id).toBe(rows[1]?.record_id); // Consistent per-subject record token
+    expect(rows[0]?.redcap_event_name).toBe("baseline_arm_1");
+    expect(rows[1]?.redcap_event_name).toBe("week4_arm_1");
+    expect(rows[0]?.dob).toBe("1900-01-01");
+    expect(rows[0]?.age_years).toBe(90);
+    expect(rows[0]?.systolic_bp).toBe(138);
+    expect(rows[1]?.hba1c_pct).toBe(6.1);
+    expect(rows[0]?.demographics_complete).toBe("2");
+    expect(rows[1]?.lab_followup_complete).toBe("2");
+
+    // Verify exact 28-day consent -> week4 visit interval preserved
+    const consentMs = Date.parse(rows[0]?.consent_date ?? "");
+    const visitMs = Date.parse(rows[1]?.visit_date ?? "");
+    expect(Math.round((visitMs - consentMs) / 86_400_000)).toBe(28);
+
+    // EAV (long) REDCap format support
+    const eavPayload = JSON.stringify([
+      {
+        record: "SUBJ-EAV-99",
+        field_name: "first_name",
+        value: "Marcus",
+        redcap_event_name: "arm_1",
+      },
+      {
+        record: "SUBJ-EAV-99",
+        field_name: "visit_date",
+        value: "2026-05-10",
+        redcap_event_name: "arm_1",
+      },
+      {
+        record: "SUBJ-EAV-99",
+        field_name: "glucose_mgdl",
+        value: "105",
+        redcap_event_name: "arm_1",
+      },
+    ]);
+    expect(detectInputFormat(eavPayload)).toBe("redcap");
+    const eavClean = deidentify(eavPayload, { profile: "hipaa", mode: "redact" });
+    expect(eavClean.output).not.toContain("SUBJ-EAV-99");
+    expect(eavClean.output).not.toContain("Marcus");
+    expect(eavClean.output).toContain("glucose_mgdl");
+    expect(eavClean.output).toContain('"105"');
+
+    // MCP tool check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 117,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: redcapText,
+          profile: "hipaa",
+          mode: "redact",
+          format: "redcap",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("redcap");
+    expect(mcpData.output).toContain("baseline_arm_1");
+
+    // Compiled CLI E2E check
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-redcap-"));
+    try {
+      const inFile = path.join(tmpDir, "redcap.json");
+      const outFile = path.join(tmpDir, "redcap.safe.json");
+      fs.writeFileSync(inFile, redcapText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "redcap",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("REDCAP-SUBJ-402");
+      expect(cliOut).toContain("week4_arm_1");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

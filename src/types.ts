@@ -19,6 +19,7 @@ export type InputFormat =
   | "e2b"
   | "phenopacket"
   | "dataset-json"
+  | "redcap"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

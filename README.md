@@ -110,6 +110,9 @@ phiguard clean case.phenopacket --profile hipaa --mode date-shift -o case.safe.p
 # Clean CDISC Dataset-JSON v1.1 / v1.0 clinical trial exports preserving SDTM columns, MedDRA codes & per-subject intervals
 phiguard clean ae.djson --profile hipaa --mode date-shift -o ae.safe.djson
 
+# Clean REDCap JSON flat and EAV clinical research exports preserving event arms & numeric measurements while capping ages > 89
+phiguard clean redcap-export.json --profile hipaa --mode date-shift -o redcap-export.safe.json
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 
