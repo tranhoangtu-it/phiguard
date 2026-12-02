@@ -1,3 +1,4 @@
+import { isAstmLis2 } from "./astm.js";
 import { isCdaXml } from "./cda.js";
 import {
   generalizeHipaaZip,
@@ -512,6 +513,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isX12Edi(trimmed)) {
     return "x12";
+  }
+  if (isAstmLis2(trimmed)) {
+    return "astm";
   }
   if (trimmed.startsWith("{")) {
     try {

@@ -83,6 +83,9 @@ npx phiguard clean claim.x12 --profile hipaa --mode date-shift -o claim.safe.x12
 # Clean NCPDP SCRIPT XML e-Prescriptions (NewRx / RxRenewalRequest / RxChangeRequest) preserving NDC/RxNorm drugs & ICD-10 codes
 npx phiguard clean newrx.xml --profile hipaa --mode date-shift -o newrx.safe.xml
 
+# Clean ASTM E1394 / CLSI LIS2-A2 clinical laboratory analyzer frames preserving test IDs, R| results, units & abnormal flags
+npx phiguard clean lab-results.astm --profile hipaa --mode date-shift -o lab-results.safe.astm
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

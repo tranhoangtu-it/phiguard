@@ -1,3 +1,4 @@
+import { isAstmLis2, processAstmLis2 } from "./astm.js";
 import { isCdaXml, processCdaXml } from "./cda.js";
 import { isClinicalCsv, processClinicalCsv } from "./csv.js";
 import { deriveShiftDays } from "./date-shift.js";
@@ -29,7 +30,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.8.0";
+export const APP_VERSION = "0.9.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -50,6 +51,7 @@ export { isClinicalCsv, processClinicalCsv } from "./csv.js";
 export { isCdaXml, processCdaXml } from "./cda.js";
 export { isNcpdpScriptXml, processNcpdpScriptXml } from "./ncpdp.js";
 export { isX12Edi, processX12Edi } from "./x12.js";
+export { isAstmLis2, processAstmLis2 } from "./astm.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -134,6 +136,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "x12") {
     const res = processX12Edi(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "astm") {
+    const res = processAstmLis2(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

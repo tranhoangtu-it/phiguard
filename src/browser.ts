@@ -3,6 +3,7 @@ import {
   PHI_RULES,
   deidentify,
   detectInputFormat,
+  isAstmLis2,
   isNcpdpScriptXml,
   isValidDea,
   isValidJapanMyNumber,
@@ -13,6 +14,7 @@ import {
   isValidVietnamCccd,
   isX12Edi,
   listRules,
+  processAstmLis2,
   processNcpdpScriptXml,
   processX12Edi,
   reidentify,
@@ -247,6 +249,19 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
       "</Message>",
     ].join("\n"),
   },
+  {
+    id: "astm-lis2",
+    label: "ASTM LIS2-A2 Lab Analyzer",
+    profile: "hipaa",
+    content: [
+      "H|\\^&|||Mindray^BS-480^1.0|||||||P|LIS2-A2|20260301091500",
+      "P|1|PAT-001|MRN-88412|123-45-6789|Vance^Eleanor^M|Thornton|19320814|F||742 Evergreen Terrace^^Jackson^WY^83001||415-555-0192|1234567893^Brooks^Emily",
+      "O|1|ORD-9001|LAB-SPEC-442|^^^4548-4^HbA1c^LN|R|20260301100000|20260305113000|||COL-77||||20260305120000|Whole Blood|AB1234563^Brooks^Emily|415-555-0199",
+      "R|1|^^^4548-4^HbA1c^LN|6.8|%|4.0-5.6|H||F||OP-Lee|20260305123000|20260305124500|Mindray-01",
+      "C|1|L|Patient Eleanor Vance (415-555-0192) fasted 12h before draw|G",
+      "L|1|N",
+    ].join("\n"),
+  },
 ];
 
 export {
@@ -254,6 +269,7 @@ export {
   PHI_RULES,
   deidentify,
   detectInputFormat,
+  isAstmLis2,
   isNcpdpScriptXml,
   isValidDea,
   isValidJapanMyNumber,
@@ -264,6 +280,7 @@ export {
   isValidVietnamCccd,
   isX12Edi,
   listRules,
+  processAstmLis2,
   processNcpdpScriptXml,
   processX12Edi,
   reidentify,

@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.8.0");
+    expect(APP_VERSION).toBe("0.9.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -988,6 +988,96 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain("<Code>00093104801</Code>");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects & de-identifies ASTM LIS2-A2 clinical lab messages preserving test IDs, R| results & intervals", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "astm-lis2");
+    expect(preset).toBeDefined();
+    const astmPayload = preset?.content ?? "";
+
+    expect(detectInputFormat(astmPayload)).toBe("astm");
+    const initialScan = scan(astmPayload, { profile: "hipaa" });
+    expect(initialScan.format).toBe("astm");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(12);
+
+    const shifted = deidentify(astmPayload, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "astm-unit-key",
+    });
+    expect(shifted.format).toBe("astm");
+    expect(shifted.output).toContain("^^^4548-4^HbA1c^LN");
+    expect(shifted.output).toContain("|6.8|%|4.0-5.6|H||F|");
+    expect(shifted.output).toContain("Mindray^BS-480^1.0");
+    expect(shifted.output).toContain("L|1|N");
+    // Age > 89 DOB capped to 19000101 & 83001 ZIP -> 00000
+    expect(shifted.output).toContain("|19000101|F|");
+    expect(shifted.output).toContain("^00000||");
+    // Direct identifiers & free-text comment PHI removed
+    expect(shifted.output).not.toContain("Vance");
+    expect(shifted.output).not.toContain("Eleanor");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("MRN-88412");
+    expect(shifted.output).not.toContain("415-555-0192");
+    expect(shifted.output).toContain("fasted 12h before draw");
+
+    // Preserve 4-day RequestedDate -> CollectionDate interval
+    const oMatch = shifted.output.match(/O\|1\|[^|]*\|[^|]*\|[^|]*\|R\|(\d{8})\d*\|(\d{8})\d*\|/);
+    expect(oMatch?.[1]).toBeDefined();
+    expect(oMatch?.[2]).toBeDefined();
+    const t0 = Date.UTC(
+      Number(oMatch?.[1]?.slice(0, 4)),
+      Number(oMatch?.[1]?.slice(4, 6)) - 1,
+      Number(oMatch?.[1]?.slice(6, 8)),
+    );
+    const t1 = Date.UTC(
+      Number(oMatch?.[2]?.slice(0, 4)),
+      Number(oMatch?.[2]?.slice(4, 6)) - 1,
+      Number(oMatch?.[2]?.slice(6, 8)),
+    );
+    expect(Math.round((t1 - t0) / 86_400_000)).toBe(4);
+
+    // Strict redact & re-scan score === 100
+    const redacted = deidentify(astmPayload.replace("83001", "94107"), {
+      profile: "hipaa",
+      mode: "redact",
+    });
+    expect(redacted.output).toContain("^[REDACTED_ZIP]||");
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // MCP & CLI E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 91,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: { content: astmPayload, profile: "hipaa", mode: "redact", format: "astm" },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("astm");
+    expect(mcpData.output).toContain("|6.8|%|4.0-5.6|H||F|");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-astm-"));
+    try {
+      const inFile = path.join(tmpDir, "lab.astm");
+      const outFile = path.join(tmpDir, "lab.safe.astm");
+      fs.writeFileSync(inFile, astmPayload, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--profile", "hipaa", "--mode", "redact", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain("^^^4548-4^HbA1c^LN");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
