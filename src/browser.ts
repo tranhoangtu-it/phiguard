@@ -6,6 +6,7 @@ import {
   isAstmLis2,
   isCdiscOdmXml,
   isNcpdpScriptXml,
+  isOmopCdm,
   isValidDea,
   isValidJapanMyNumber,
   isValidMedicareMbi,
@@ -18,6 +19,7 @@ import {
   processAstmLis2,
   processCdiscOdmXml,
   processNcpdpScriptXml,
+  processOmopCdm,
   processX12Edi,
   reidentify,
   scan,
@@ -299,6 +301,73 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
       "</ODM>",
     ].join("\n"),
   },
+  {
+    id: "omop-cdm",
+    label: "OHDSI OMOP CDM v5.4",
+    profile: "hipaa",
+    content: JSON.stringify(
+      {
+        person: [
+          {
+            person_id: 9001,
+            gender_concept_id: 8532,
+            year_of_birth: 1932,
+            month_of_birth: 8,
+            day_of_birth: 14,
+            birth_datetime: "1932-08-14T00:00:00Z",
+            person_source_value: "MRN-88412",
+            location_id: 401,
+            provider_id: 701,
+          },
+        ],
+        location: [
+          {
+            location_id: 401,
+            address_1: "742 Evergreen Terrace",
+            city: "Jackson",
+            state: "WY",
+            zip: "83001",
+            location_source_value: "LOC-WY-83001",
+          },
+        ],
+        visit_occurrence: [
+          {
+            visit_occurrence_id: 5001,
+            person_id: 9001,
+            visit_concept_id: 9201,
+            visit_start_date: "2026-03-01",
+            visit_end_date: "2026-03-05",
+            provider_id: 701,
+          },
+        ],
+        measurement: [
+          {
+            measurement_id: 6001,
+            person_id: 9001,
+            measurement_concept_id: 3004410,
+            measurement_date: "2026-03-05",
+            value_as_number: 6.8,
+            unit_concept_id: 8554,
+            range_low: 4.0,
+            range_high: 5.6,
+          },
+        ],
+        note: [
+          {
+            note_id: 8001,
+            person_id: 9001,
+            note_date: "2026-03-05",
+            note_type_concept_id: 44814637,
+            note_title: "Endocrinology Follow-up for Eleanor Vance",
+            note_text:
+              "Patient Eleanor Vance (SSN 123-45-6789, tel 415-555-0192) reviewed HbA1c 6.8%.",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
 ];
 
 export {
@@ -309,6 +378,7 @@ export {
   isAstmLis2,
   isCdiscOdmXml,
   isNcpdpScriptXml,
+  isOmopCdm,
   isValidDea,
   isValidJapanMyNumber,
   isValidMedicareMbi,
@@ -321,6 +391,7 @@ export {
   processAstmLis2,
   processCdiscOdmXml,
   processNcpdpScriptXml,
+  processOmopCdm,
   processX12Edi,
   reidentify,
   scan,

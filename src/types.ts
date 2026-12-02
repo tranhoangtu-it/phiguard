@@ -14,6 +14,7 @@ export type InputFormat =
   | "x12"
   | "astm"
   | "odm"
+  | "omop"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

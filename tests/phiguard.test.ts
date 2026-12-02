@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.10.0");
+    expect(APP_VERSION).toBe("0.11.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1162,6 +1162,127 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain('<ItemData ItemOID="LB.HBA1C" Value="6.8"/>');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects & de-identifies OHDSI OMOP CDM v5.4 tables & JSONL preserving concept IDs, measurements & visit intervals", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "omop-cdm");
+    expect(preset).toBeDefined();
+    const omopJson = preset?.content ?? "";
+
+    expect(detectInputFormat(omopJson)).toBe("omop");
+    const initialScan = scan(omopJson, { profile: "hipaa" });
+    expect(initialScan.format).toBe("omop");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(10);
+
+    const shifted = deidentify(omopJson, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "omop-unit-key",
+    });
+    expect(shifted.format).toBe("omop");
+
+    const parsedShifted = JSON.parse(shifted.output) as {
+      person: Array<{
+        person_id: number;
+        gender_concept_id: number;
+        year_of_birth: number;
+        month_of_birth: number | null;
+        day_of_birth: number | null;
+        birth_datetime: string;
+        person_source_value: string;
+      }>;
+      location: Array<{ zip: string; address_1: string }>;
+      visit_occurrence: Array<{
+        visit_concept_id: number;
+        visit_start_date: string;
+        visit_end_date: string;
+      }>;
+      measurement: Array<{
+        measurement_concept_id: number;
+        value_as_number: number;
+        measurement_date: string;
+      }>;
+      note: Array<{ note_title: string; note_text: string }>;
+    };
+
+    expect(parsedShifted.person[0]?.person_id).toBe(9001);
+    expect(parsedShifted.person[0]?.gender_concept_id).toBe(8532);
+    expect(parsedShifted.person[0]?.year_of_birth).toBe(1900);
+    expect(parsedShifted.person[0]?.month_of_birth).toBeNull();
+    expect(parsedShifted.person[0]?.day_of_birth).toBeNull();
+    expect(parsedShifted.person[0]?.birth_datetime).toBe("1900-01-01");
+    expect(parsedShifted.person[0]?.person_source_value).not.toBe("MRN-88412");
+    expect(parsedShifted.location[0]?.zip).toBe("00000");
+    expect(parsedShifted.visit_occurrence[0]?.visit_concept_id).toBe(9201);
+    expect(parsedShifted.measurement[0]?.measurement_concept_id).toBe(3004410);
+    expect(parsedShifted.measurement[0]?.value_as_number).toBe(6.8);
+    expect(parsedShifted.note[0]?.note_text).toContain("HbA1c 6.8%");
+    expect(parsedShifted.note[0]?.note_text).not.toContain("123-45-6789");
+    expect(parsedShifted.note[0]?.note_text).not.toContain("415-555-0192");
+
+    // Preserve exact 4-day visit_start_date -> visit_end_date interval
+    const vStart = parsedShifted.visit_occurrence[0]?.visit_start_date ?? "";
+    const vEnd = parsedShifted.visit_occurrence[0]?.visit_end_date ?? "";
+    expect(vStart).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(vEnd).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(parsedShifted.measurement[0]?.measurement_date).toBe(vEnd);
+    const diffDays = Math.round(
+      (Date.parse(`${vEnd}T00:00:00Z`) - Date.parse(`${vStart}T00:00:00Z`)) / 86_400_000,
+    );
+    expect(diffDays).toBe(4);
+
+    // Multi-line OMOP JSONL detection & strict redact idempotency (score === 100)
+    const omopJsonl = [
+      JSON.stringify({ person_id: 11, year_of_birth: 1982, person_source_value: "MRN-11" }),
+      JSON.stringify({
+        person_id: 11,
+        note_date: "2026-04-10",
+        note_text: "Call 415-555-0199 for labs",
+      }),
+    ].join("\n");
+    expect(detectInputFormat(omopJsonl)).toBe("omop");
+    const redactedJsonl = deidentify(omopJsonl, { profile: "hipaa", mode: "redact" });
+    expect(scan(redactedJsonl.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    const redactedFull = deidentify(omopJson.replace("83001", "94107"), {
+      profile: "hipaa",
+      mode: "redact",
+    });
+    expect(scan(redactedFull.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // MCP & CLI .omop E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 93,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: { content: omopJson, profile: "hipaa", mode: "redact", format: "omop" },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("omop");
+    expect(mcpData.output).toContain('"value_as_number": 6.8');
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-omop-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.omop");
+      const outFile = path.join(tmpDir, "cohort.safe.omop");
+      fs.writeFileSync(inFile, omopJson, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--profile", "hipaa", "--mode", "redact", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain('"measurement_concept_id": 3004410');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

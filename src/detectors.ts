@@ -15,6 +15,7 @@ import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
+import { isOmopCdm } from "./omop.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -518,16 +519,21 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   if (isAstmLis2(trimmed)) {
     return "astm";
   }
-  if (trimmed.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(trimmed) as { resourceType?: unknown };
-      if (parsed && typeof parsed.resourceType === "string") {
-        return "fhir";
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    if (trimmed.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(trimmed) as { resourceType?: unknown };
+        if (parsed && typeof parsed.resourceType === "string") {
+          return "fhir";
+        }
+      } catch {
+        if (isFhirNdjson(trimmed)) {
+          return "fhir-ndjson";
+        }
       }
-    } catch {
-      if (isFhirNdjson(trimmed)) {
-        return "fhir-ndjson";
-      }
+    }
+    if (isOmopCdm(trimmed)) {
+      return "omop";
     }
   }
   if (

@@ -89,6 +89,9 @@ npx phiguard clean lab-results.astm --profile hipaa --mode date-shift -o lab-res
 # Clean CDISC ODM-XML 1.3 clinical trial / EDC exports preserving ItemOIDs & quantitative endpoints while shifting visit dates per SubjectKey
 npx phiguard clean study-data.odm --profile hipaa --mode date-shift -o study-data.safe.odm
 
+# Clean OHDSI OMOP CDM v5.4 research tables & clinical notes preserving *_concept_id, measurements & longitudinal intervals
+npx phiguard clean omop-cohort.json --profile hipaa --mode date-shift -o omop-cohort.safe.json
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 
