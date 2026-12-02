@@ -11,6 +11,7 @@ import {
 } from "./checksums.js";
 import { isClinicalCsv } from "./csv.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
+import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import type {
   DeidentifyMode,
@@ -532,6 +533,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
       trimmed.includes("<NOIDUNGFILE"))
   ) {
     return "vn-xml";
+  }
+  if (isNcpdpScriptXml(trimmed)) {
+    return "ncpdp";
   }
   if (isCdaXml(trimmed)) {
     return "cda";

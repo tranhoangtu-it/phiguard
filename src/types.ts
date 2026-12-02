@@ -10,6 +10,7 @@ export type InputFormat =
   | "hl7v2"
   | "vn-xml"
   | "cda"
+  | "ncpdp"
   | "x12"
   | "csv";
 

@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.7.0");
+    expect(APP_VERSION).toBe("0.8.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -893,6 +893,101 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       expect(written).not.toContain("ELEANOR");
       expect(written).toContain("HI*ABK:E119~");
       expect(written).toContain("SE*15*0001~");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects & de-identifies NCPDP SCRIPT NewRx e-Prescribing XML preserving drug codes, intervals & idempotency", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "ncpdp-newrx");
+    expect(preset).toBeDefined();
+    const newRx = preset?.content ?? "";
+
+    expect(detectInputFormat(newRx)).toBe("ncpdp");
+    const initialScan = scan(newRx, { profile: "hipaa" });
+    expect(initialScan.format).toBe("ncpdp");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(10);
+
+    const shifted = deidentify(newRx, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "ncpdp-unit-key",
+    });
+    expect(shifted.format).toBe("ncpdp");
+    expect(shifted.output).toContain(
+      "<DrugDescription>Metformin HCl 500 MG Oral Tablet</DrugDescription>",
+    );
+    expect(shifted.output).toContain("<Code>00093104801</Code>");
+    expect(shifted.output).toContain("<Quantity><Value>60</Value></Quantity>");
+    expect(shifted.output).toContain("<DaysSupply>30</DaysSupply>");
+    expect(shifted.output).toContain(
+      "<Diagnosis><Primary><Code>E11.9</Code></Primary></Diagnosis>",
+    );
+    // Age > 89 capped to 1900 & 83001 ZIP generalized to 00000
+    expect(shifted.output).toMatch(/<DateOfBirth><Date>1900(?:-01-01)?<\/Date><\/DateOfBirth>/);
+    expect(shifted.output).toContain("<PostalCode>00000</PostalCode>");
+    // Prescriber & patient identifiers and SigText free-text PHI removed
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("MRN-77410");
+    expect(shifted.output).not.toContain("Eleanor");
+    expect(shifted.output).not.toContain("Vance");
+    expect(shifted.output).not.toContain("415-555-0192");
+    expect(shifted.output).not.toContain("eleanor.vance@example.org");
+    expect(shifted.output).not.toContain("AB1234563");
+    expect(shifted.output).not.toContain("1234567893");
+    expect(shifted.output).not.toContain("Brooks");
+
+    // Preserve exact 4-day WrittenDate -> EffectiveDate interval
+    const wMatch = shifted.output.match(
+      /<WrittenDate><Date>(\d{4}-\d{2}-\d{2})<\/Date><\/WrittenDate>/,
+    );
+    const eMatch = shifted.output.match(
+      /<EffectiveDate><Date>(\d{4}-\d{2}-\d{2})<\/Date><\/EffectiveDate>/,
+    );
+    expect(wMatch?.[1]).toBeDefined();
+    expect(eMatch?.[1]).toBeDefined();
+    const diffDays = Math.round(
+      (Date.parse(`${eMatch?.[1]}T00:00:00Z`) - Date.parse(`${wMatch?.[1]}T00:00:00Z`)) /
+        86_400_000,
+    );
+    expect(diffDays).toBe(4);
+
+    // Strict redact mode + re-scan hygiene idempotency (score === 100)
+    const redacted = deidentify(newRx, { profile: "hipaa", mode: "redact" });
+    expect(redacted.output).toContain("<WrittenDate><Date>2026</Date></WrittenDate>");
+    expect(redacted.output).toContain("<DateOfBirth><Date>1900-01-01</Date></DateOfBirth>");
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // MCP & CLI E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 90,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: { content: newRx, profile: "hipaa", mode: "redact", format: "ncpdp" },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("ncpdp");
+    expect(mcpData.output).not.toContain("Eleanor");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-ncpdp-"));
+    try {
+      const inFile = path.join(tmpDir, "newrx.xml");
+      const outFile = path.join(tmpDir, "newrx.safe.xml");
+      fs.writeFileSync(inFile, newRx, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--profile", "hipaa", "--mode", "redact", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain("<Code>00093104801</Code>");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
