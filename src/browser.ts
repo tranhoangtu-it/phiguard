@@ -1,6 +1,7 @@
 import {
   APP_VERSION,
   PHI_RULES,
+  SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PHENOPACKET,
@@ -8,6 +9,7 @@ import {
   detectInputFormat,
   isAstmLis2,
   isCdiscOdmXml,
+  isDatasetJson,
   isE2bSafetyReport,
   isNcpdpScriptXml,
   isOmopCdm,
@@ -24,6 +26,7 @@ import {
   listRules,
   processAstmLis2,
   processCdiscOdmXml,
+  processDatasetJson,
   processE2bSafetyReport,
   processNcpdpScriptXml,
   processOmopCdm,
@@ -395,11 +398,18 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_PHENOPACKET,
   },
+  {
+    id: "cdisc-dataset-json",
+    label: "CDISC Dataset-JSON v1.1",
+    profile: "hipaa",
+    content: SAMPLE_DATASET_JSON,
+  },
 ];
 
 export {
   APP_VERSION,
   PHI_RULES,
+  SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PHENOPACKET,
@@ -407,6 +417,7 @@ export {
   detectInputFormat,
   isAstmLis2,
   isCdiscOdmXml,
+  isDatasetJson,
   isE2bSafetyReport,
   isNcpdpScriptXml,
   isOmopCdm,
@@ -423,6 +434,7 @@ export {
   listRules,
   processAstmLis2,
   processCdiscOdmXml,
+  processDatasetJson,
   processE2bSafetyReport,
   processNcpdpScriptXml,
   processOmopCdm,

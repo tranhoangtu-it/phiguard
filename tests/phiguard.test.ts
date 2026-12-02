@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.14.0");
+    expect(APP_VERSION).toBe("0.15.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1659,6 +1659,124 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain("MONDO:0005015");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies CDISC Dataset-JSON v1.1 & v1.0 preserving SDTM metadata, MedDRA terms & subject intervals (v0.15.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "cdisc-dataset-json");
+    expect(preset).toBeDefined();
+    const datasetText = preset?.content ?? "";
+
+    expect(detectInputFormat(datasetText)).toBe("dataset-json");
+    const initialScan = scan(datasetText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("dataset-json");
+    expect(initialScan.findings.some((f) => f.ruleId === "dataset-json-subject-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "dataset-json-age-over-89")).toBe(true);
+
+    const shifted = deidentify(datasetText, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "dataset-json-unit-key",
+    });
+    expect(shifted.format).toBe("dataset-json");
+    expect(shifted.output).not.toContain("SUBJ-2026-0419");
+    expect(shifted.output).not.toContain("Dr. Nguyen Van Minh");
+    expect(shifted.output).not.toContain("minhnv@hospital.example.org");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("Metro Clinical Research Center");
+
+    const shiftedObj = JSON.parse(shifted.output) as {
+      datasetJSONVersion: string;
+      studyOID: string;
+      rows: unknown[][];
+    };
+    expect(shiftedObj.datasetJSONVersion).toBe("1.1.0");
+    expect(shiftedObj.studyOID).toBe("STD.ONCO-2026-01");
+    expect(shiftedObj.rows[0]?.[2]).toBe(shiftedObj.rows[1]?.[2]); // Deterministic USUBJID token
+    expect(shiftedObj.rows[0]?.[5]).toBe("1900-01-01"); // BRTHDTC age > 89 cap
+    expect(shiftedObj.rows[0]?.[6]).toBe(90); // AGE numeric cap > 89
+    expect(shiftedObj.rows[0]?.[8]).toBe("Headache"); // AEDECOD MedDRA preserved
+    expect(shiftedObj.rows[0]?.[9]).toBe("MILD"); // AESEV preserved
+
+    // Verify exact AE onset -> end interval preservation across rows (4 days in row 0, 2 days in row 1)
+    const aeStart0 = Date.parse(String(shiftedObj.rows[0]?.[10]));
+    const aeEnd0 = Date.parse(String(shiftedObj.rows[0]?.[11]));
+    const aeStart1 = Date.parse(String(shiftedObj.rows[1]?.[10]));
+    const aeEnd1 = Date.parse(String(shiftedObj.rows[1]?.[11]));
+    expect(Math.round((aeEnd0 - aeStart0) / 86_400_000)).toBe(4);
+    expect(Math.round((aeEnd1 - aeStart1) / 86_400_000)).toBe(2);
+
+    // Dataset-JSON v1.0 nested clinicalData structure
+    const v1Payload = JSON.stringify({
+      clinicalData: {
+        studyOID: "STD.CARDIO-2026",
+        itemGroupData: {
+          "IG.DM": {
+            records: 1,
+            name: "DM",
+            items: [
+              { OID: "IT.USUBJID", name: "USUBJID", dataType: "string" },
+              { OID: "IT.DMDTC", name: "DMDTC", dataType: "date" },
+            ],
+            itemData: [["SUBJ-CARD-77", "2026-02-10"]],
+          },
+        },
+      },
+    });
+    expect(detectInputFormat(v1Payload)).toBe("dataset-json");
+    const v1Clean = deidentify(v1Payload, { profile: "hipaa", mode: "redact" });
+    expect(v1Clean.output).not.toContain("SUBJ-CARD-77");
+    expect(v1Clean.output).toContain("STD.CARDIO-2026");
+
+    // MCP & CLI --format dataset-json E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 97,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: datasetText,
+          profile: "hipaa",
+          mode: "redact",
+          format: "dataset-json",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("dataset-json");
+    expect(mcpData.output).toContain("Headache");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-djson-"));
+    try {
+      const inFile = path.join(tmpDir, "ae.djson");
+      const outFile = path.join(tmpDir, "ae.safe.djson");
+      fs.writeFileSync(inFile, datasetText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "dataset-json",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain("Headache");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

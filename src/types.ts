@@ -18,6 +18,7 @@ export type InputFormat =
   | "openehr"
   | "e2b"
   | "phenopacket"
+  | "dataset-json"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

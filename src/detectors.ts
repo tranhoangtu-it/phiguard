@@ -11,6 +11,7 @@ import {
   isValidVietnamCccd,
 } from "./checksums.js";
 import { isClinicalCsv } from "./csv.js";
+import { isDatasetJson } from "./dataset-json.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isE2bSafetyReport } from "./e2b.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
@@ -540,6 +541,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
     }
     if (isPhenopacketJson(trimmed)) {
       return "phenopacket";
+    }
+    if (isDatasetJson(trimmed)) {
+      return "dataset-json";
     }
     if (isOmopCdm(trimmed)) {
       return "omop";

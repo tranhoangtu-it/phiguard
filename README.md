@@ -101,6 +101,9 @@ npx phiguard clean safety-report.e2b --profile hipaa --mode date-shift -o safety
 # Clean GA4GH Phenopackets v2 (ISO 4454) clinical genomics packets preserving HPO/MONDO/HGNC/VCF coordinates & age >89 Safe Harbor caps
 npx phiguard clean case.phenopacket --profile hipaa --mode date-shift -o case.safe.phenopacket
 
+# Clean CDISC Dataset-JSON v1.1 / v1.0 clinical trial exports preserving SDTM columns, MedDRA codes & per-subject intervals
+npx phiguard clean ae.djson --profile hipaa --mode date-shift -o ae.safe.djson
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 
