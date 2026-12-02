@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.9.0");
+    expect(APP_VERSION).toBe("0.10.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1078,6 +1078,90 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const written = fs.readFileSync(outFile, "utf-8");
       expect(written).not.toContain("123-45-6789");
       expect(written).toContain("^^^4548-4^HbA1c^LN");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects & de-identifies CDISC ODM-XML 1.3 trial exports preserving OIDs, quantitative endpoints & visit intervals", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "cdisc-odm");
+    expect(preset).toBeDefined();
+    const odmXml = preset?.content ?? "";
+
+    expect(detectInputFormat(odmXml)).toBe("odm");
+    const initialScan = scan(odmXml, { profile: "hipaa" });
+    expect(initialScan.format).toBe("odm");
+    expect(initialScan.findings.length).toBeGreaterThanOrEqual(10);
+
+    const shifted = deidentify(odmXml, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "odm-unit-key",
+    });
+    expect(shifted.format).toBe("odm");
+    expect(shifted.output).toContain('StudyOID="STUDY-ONC-2026"');
+    expect(shifted.output).toContain('<ItemData ItemOID="VS.SYSBP" Value="128"/>');
+    expect(shifted.output).toContain('<ItemData ItemOID="LB.HBA1C" Value="6.8"/>');
+    expect(shifted.output).toContain('<ItemData ItemOID="DM.BRTHDTC" Value="1900"/>');
+    expect(shifted.output).toContain('<ItemData ItemOID="DM.ZIP" Value="00000"/>');
+    expect(shifted.output).not.toContain("PAT-88412");
+    expect(shifted.output).not.toContain("Vance");
+    expect(shifted.output).not.toContain("Eleanor");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("415-555-0192");
+    expect(shifted.output).not.toContain("eleanor.vance@example.org");
+    expect(shifted.output).toContain("mild headache on day 4");
+
+    // Verify exact 4-day DM.RFSTDTC -> AE.AESTDTC interval preserved
+    const rfMatch = shifted.output.match(/ItemOID="DM\.RFSTDTC"\s+Value="(\d{4}-\d{2}-\d{2})"/);
+    const aeMatch = shifted.output.match(/ItemOID="AE\.AESTDTC"\s+Value="(\d{4}-\d{2}-\d{2})"/);
+    expect(rfMatch?.[1]).toBeDefined();
+    expect(aeMatch?.[1]).toBeDefined();
+    const diffDays = Math.round(
+      (Date.parse(`${aeMatch?.[1]}T00:00:00Z`) - Date.parse(`${rfMatch?.[1]}T00:00:00Z`)) /
+        86_400_000,
+    );
+    expect(diffDays).toBe(4);
+
+    // Strict redact & re-scan hygiene (score === 100)
+    const redacted = deidentify(odmXml.replace("83001", "94107"), {
+      profile: "hipaa",
+      mode: "redact",
+    });
+    expect(redacted.output).toContain('<ItemData ItemOID="DM.ZIP" Value="94100"/>');
+    expect(redacted.output).toContain('<ItemData ItemOID="DM.BRTHDTC" Value="1900-01-01"/>');
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    // MCP & CLI .odm file E2E
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 92,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: { content: odmXml, profile: "hipaa", mode: "redact", format: "odm" },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("odm");
+    expect(mcpData.output).toContain('<ItemData ItemOID="VS.SYSBP" Value="128"/>');
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-odm-"));
+    try {
+      const inFile = path.join(tmpDir, "trial.odm");
+      const outFile = path.join(tmpDir, "trial.safe.odm");
+      fs.writeFileSync(inFile, odmXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [cliPath, "clean", inFile, "--profile", "hipaa", "--mode", "redact", "-o", outFile],
+        { encoding: "utf-8" },
+      );
+      const written = fs.readFileSync(outFile, "utf-8");
+      expect(written).not.toContain("123-45-6789");
+      expect(written).toContain('<ItemData ItemOID="LB.HBA1C" Value="6.8"/>');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

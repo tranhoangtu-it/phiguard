@@ -14,6 +14,7 @@ import { isClinicalCsv } from "./csv.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
+import { isCdiscOdmXml } from "./odm.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -540,6 +541,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isNcpdpScriptXml(trimmed)) {
     return "ncpdp";
+  }
+  if (isCdiscOdmXml(trimmed)) {
+    return "odm";
   }
   if (isCdaXml(trimmed)) {
     return "cda";

@@ -86,6 +86,9 @@ npx phiguard clean newrx.xml --profile hipaa --mode date-shift -o newrx.safe.xml
 # Clean ASTM E1394 / CLSI LIS2-A2 clinical laboratory analyzer frames preserving test IDs, R| results, units & abnormal flags
 npx phiguard clean lab-results.astm --profile hipaa --mode date-shift -o lab-results.safe.astm
 
+# Clean CDISC ODM-XML 1.3 clinical trial / EDC exports preserving ItemOIDs & quantitative endpoints while shifting visit dates per SubjectKey
+npx phiguard clean study-data.odm --profile hipaa --mode date-shift -o study-data.safe.odm
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 npx phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

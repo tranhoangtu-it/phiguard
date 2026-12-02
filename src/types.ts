@@ -13,6 +13,7 @@ export type InputFormat =
   | "ncpdp"
   | "x12"
   | "astm"
+  | "odm"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";
