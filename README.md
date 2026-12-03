@@ -128,6 +128,9 @@ phiguard clean atna-audit.xml --profile hipaa --mode date-shift -o atna-audit.sa
 # Clean GA4GH Beacon v2 JSON genomic discovery responses (individual/biosample IDs, DOB, >89 age cap, geography & notes) while preserving variants & HPO/MONDO ontologies
 phiguard clean beacon-response.json --profile hipaa --mode date-shift -o beacon-response.safe.json
 
+# Clean UN/EDIFACT Healthcare EDI (MEDRPT/MEDREQ/MEDPID: PNA, DTM DOB >89 cap, ADR, COM, RFF MRN & cross-field FTX) preserving LOINC/ICD10/VAL clinical results
+phiguard clean medrpt-report.edi --profile hipaa --mode date-shift -o medrpt-report.safe.edi
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

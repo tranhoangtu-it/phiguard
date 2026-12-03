@@ -25,6 +25,7 @@ export type InputFormat =
   | "sam"
   | "atna"
   | "beacon"
+  | "edifact"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

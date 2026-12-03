@@ -16,6 +16,7 @@ import { isClinicalCsv } from "./csv.js";
 import { isDatasetJson } from "./dataset-json.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isE2bSafetyReport } from "./e2b.js";
+import { isEdifactHealthcare } from "./edifact.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
@@ -525,6 +526,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isX12Edi(trimmed)) {
     return "x12";
+  }
+  if (isEdifactHealthcare(trimmed)) {
+    return "edifact";
   }
   if (isAstmLis2(trimmed)) {
     return "astm";

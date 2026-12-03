@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.22.0");
+    expect(APP_VERSION).toBe("0.23.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2465,6 +2465,99 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("PAT-VANCE-1934");
       expect(cliOut).toContain("17:43094464:G:A");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies UN/EDIFACT healthcare EDI preserving LOINC/ICD10/VAL codes (v0.23.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "edifact");
+    expect(preset).toBeDefined();
+    const edi = preset?.content ?? "";
+
+    expect(detectInputFormat(edi)).toBe("edifact");
+    const initialScan = scan(edi, { profile: "hipaa" });
+    expect(initialScan.format).toBe("edifact");
+    expect(initialScan.findings.some((f) => f.ruleId === "edifact-pna-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "edifact-pna-name")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "edifact-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "edifact-adr-line")).toBe(true);
+
+    const shifted = deidentify(edi, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "edifact-unit-key",
+      referenceYear: 2026,
+    });
+    expect(shifted.format).toBe("edifact");
+    expect(shifted.output).not.toContain("EU-PAT-193402");
+    expect(shifted.output).not.toContain("Vance");
+    expect(shifted.output).not.toContain("Elena");
+    expect(shifted.output).not.toContain("19340512");
+    expect(shifted.output).not.toContain("742 Evergreen Terrace");
+    expect(shifted.output).not.toContain("elena.vance@clinicmail.org");
+    expect(shifted.output).not.toContain("617-555-0194");
+    // Clinical laboratory & diagnostic segments are preserved intact
+    expect(shifted.output).toContain("UNA:+.? '");
+    expect(shifted.output).toContain("UNH+MSG0001+MEDRPT:D:01B:UN:HIM001'");
+    expect(shifted.output).toContain("RFF+TN:SPEC-992140'");
+    expect(shifted.output).toContain("DTM+329:19000101:102'");
+    expect(shifted.output).toContain("LAB+1+LOINC:718-7:Hemoglobin'");
+    expect(shifted.output).toContain("VAL+13.4+g/dL'");
+    expect(shifted.output).toContain("CIN+DEF+ICD10:D50.9:Iron deficiency anemia'");
+    const redacted = deidentify(edi, { profile: "hipaa", mode: "redact" });
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    const mcpRes = handleMcpRequest(
+      {
+        jsonrpc: "2.0",
+        id: 230,
+        method: "tools/call",
+        params: {
+          name: "phiguard_deidentify",
+          arguments: {
+            content: edi,
+            profile: "hipaa",
+            mode: "redact",
+            format: "edifact",
+          },
+        },
+      },
+      "0.23.0",
+    );
+    const mcpData = JSON.parse(
+      (mcpRes?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("edifact");
+    expect(mcpData.output).toContain("LOINC:718-7:Hemoglobin");
+    expect(mcpData.output).not.toContain("EU-PAT-193402");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-edifact-"));
+    try {
+      const inFile = path.join(tmpDir, "medrpt.edi");
+      const outFile = path.join(tmpDir, "medrpt.safe.edi");
+      fs.writeFileSync(inFile, edi, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "edifact",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("EU-PAT-193402");
+      expect(cliOut).toContain("ICD10:D50.9:Iron deficiency anemia");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
