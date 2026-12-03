@@ -116,6 +116,9 @@ phiguard clean redcap-export.json --profile hipaa --mode date-shift -o redcap-ex
 # Clean GA4GH VCF v4.x genomic headers (##fileDate, ##SAMPLE, ##PEDIGREE, sample columns) while preserving variants & genotypes
 phiguard clean cohort.vcf --profile hipaa --mode date-shift -o cohort.safe.vcf
 
+# Clean PLINK / LINKAGE .ped/.fam clinical genetics pedigrees preserving parent-child linkage, sex, phenotypes & alleles
+phiguard clean trio.ped --profile hipaa --mode date-shift -o trio.safe.ped
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

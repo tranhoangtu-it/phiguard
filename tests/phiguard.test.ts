@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.18.0");
+    expect(APP_VERSION).toBe("0.19.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2084,6 +2084,100 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("Elena Rostova");
       expect(cliOut).toContain("chr17\t43094464\trs80357906");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies PLINK/LINKAGE .ped/.fam pedigrees preserving trio linkage & genotypes (v0.19.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "ped");
+    expect(preset).toBeDefined();
+    const pedText = preset?.content ?? "";
+
+    expect(detectInputFormat(pedText)).toBe("ped");
+    const initialScan = scan(pedText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("ped");
+    expect(initialScan.findings.some((f) => f.ruleId === "ped-family-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "ped-individual-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "ped-birth-date")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "ped-age-over-89")).toBe(true);
+
+    const shifted = deidentify(pedText, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "ped-unit-key",
+    });
+    expect(shifted.format).toBe("ped");
+    expect(shifted.output).not.toContain("FAM-801");
+    expect(shifted.output).not.toContain("PROBAND-801");
+    expect(shifted.output).not.toContain("PAT-800");
+    expect(shifted.output).not.toContain("MAT-799");
+    expect(shifted.output).not.toContain("Dr. Marcus Vance");
+    expect(shifted.output).not.toContain("mvance@genetics.example.org");
+    expect(shifted.output).toContain("1900-01-01");
+    expect(shifted.output).toContain("\t90+\tC T");
+
+    // Verify referential linkage across trio rows (proband PID/MAT matches parent IIDs, '0' preserved)
+    const rows = shifted.output
+      .split("\n")
+      .filter((l) => l && !l.startsWith("#"))
+      .map((l) => l.split("\t"));
+    expect(rows).toHaveLength(3);
+    expect(rows[0]?.[0]).toBe(rows[1]?.[0]);
+    expect(rows[0]?.[2]).toBe(rows[1]?.[1]);
+    expect(rows[0]?.[3]).toBe(rows[2]?.[1]);
+    expect(rows[1]?.[2]).toBe("0");
+    expect(rows[1]?.[3]).toBe("0");
+    expect(rows[0]?.[8]).toBe("C T");
+
+    // MCP check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 119,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: pedText,
+          profile: "hipaa",
+          mode: "redact",
+          format: "ped",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("ped");
+    expect(mcpData.output).toContain("\tC C");
+
+    // Compiled CLI E2E check
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-ped-"));
+    try {
+      const inFile = path.join(tmpDir, "trio.ped");
+      const outFile = path.join(tmpDir, "trio.safe.ped");
+      fs.writeFileSync(inFile, pedText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "ped",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("PROBAND-801");
+      expect(cliOut).toContain("\tC T");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

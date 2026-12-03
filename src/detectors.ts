@@ -19,6 +19,7 @@ import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
 import { isOmopCdm } from "./omop.js";
 import { isOpenEhrComposition } from "./openehr.js";
+import { isPedText } from "./ped.js";
 import { isPhenopacketJson } from "./phenopacket.js";
 import { isRedcapJson } from "./redcap.js";
 import type {
@@ -580,6 +581,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isVcfText(trimmed)) {
     return "vcf";
+  }
+  if (isPedText(trimmed)) {
+    return "ped";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

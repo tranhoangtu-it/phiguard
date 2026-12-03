@@ -21,6 +21,7 @@ export type InputFormat =
   | "dataset-json"
   | "redcap"
   | "vcf"
+  | "ped"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";
