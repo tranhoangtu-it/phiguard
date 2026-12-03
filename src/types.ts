@@ -27,6 +27,7 @@ export type InputFormat =
   | "beacon"
   | "edifact"
   | "maf"
+  | "mztab"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

@@ -18,6 +18,7 @@ import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isE2bSafetyReport } from "./e2b.js";
 import { isEdifactHealthcare } from "./edifact.js";
 import { isMafText } from "./maf.js";
+import { isMzTabText } from "./mztab.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
@@ -604,6 +605,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isMafText(trimmed)) {
     return "maf";
+  }
+  if (isMzTabText(trimmed)) {
+    return "mztab";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

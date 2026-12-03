@@ -134,6 +134,9 @@ phiguard clean medrpt-report.edi --profile hipaa --mode date-shift -o medrpt-rep
 # Clean NCI GDC/TCGA Somatic MAF (.maf) tumor-normal genomics cohorts (#filedate, TCGA sample barcodes, Case_Submitter_ID, Birth_Date, Age > 89 & cross-field Clinical_Notes) preserving Hugo_Symbol, Chromosome, Start_Position & HGVSp
 phiguard clean cohort.maf --profile hipaa --mode date-shift -o cohort.safe.maf
 
+# Clean HUPO-PSI mzTab (.mztab) clinical proteomics/metabolomics biomarker files (MTD contact/affiliation/ms_run paths, >89 age cap & COM comments) preserving UniProt accessions & PRT/PEP quantification rows
+phiguard clean study.mztab --profile hipaa --mode redact -o study.safe.mztab
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

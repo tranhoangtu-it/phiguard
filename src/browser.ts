@@ -7,6 +7,7 @@ import {
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
   SAMPLE_MAF,
+  SAMPLE_MZTAB,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PED,
   SAMPLE_PHENOPACKET,
@@ -23,6 +24,7 @@ import {
   isE2bSafetyReport,
   isEdifactHealthcare,
   isMafText,
+  isMzTabText,
   isNcpdpScriptXml,
   isOmopCdm,
   isOpenEhrComposition,
@@ -476,6 +478,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_MAF,
   },
+  {
+    id: "mztab",
+    label: "HUPO-PSI mzTab Proteomics (.mztab)",
+    profile: "hipaa",
+    content: SAMPLE_MZTAB,
+  },
 ];
 
 export {
@@ -487,6 +495,7 @@ export {
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
   SAMPLE_MAF,
+  SAMPLE_MZTAB,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PHENOPACKET,
   SAMPLE_REDCAP_EXPORT,
@@ -503,6 +512,7 @@ export {
   isE2bSafetyReport,
   isEdifactHealthcare,
   isMafText,
+  isMzTabText,
   isNcpdpScriptXml,
   isOmopCdm,
   isOpenEhrComposition,

@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.24.0");
+    expect(APP_VERSION).toBe("0.25.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2647,6 +2647,92 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("TCGA-AB-2805-01A-01D-0739-09");
       expect(cliOut).toContain("rs121434568");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies HUPO-PSI mzTab proteomics files preserving UniProt & PRT rows (v0.25.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "mztab");
+    expect(preset).toBeDefined();
+    const mztab = preset?.content ?? "";
+
+    expect(detectInputFormat(mztab)).toBe("mztab");
+    const initialScan = scan(mztab, { profile: "hipaa" });
+    expect(initialScan.format).toBe("mztab");
+    expect(initialScan.findings.some((f) => f.ruleId === "mztab-contact-name")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mztab-contact-email")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mztab-ms-run-location")).toBe(true);
+
+    const redacted = deidentify(mztab, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("mztab");
+    expect(redacted.output).not.toContain("Elena Vance");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("marcus.bell@nordic-biomarkers.org");
+    expect(redacted.output).not.toContain("617-555-0194");
+    expect(redacted.output).not.toContain("Elena_Vance_MRN884120");
+    expect(redacted.output).toContain("MTD\tmzTab-version\t1.0.0");
+    expect(redacted.output).toContain("[NEWT, 9606, Homo sapiens (Human), ]");
+    expect(redacted.output).toContain("file:///redacted/ms_run_1_location.mzML");
+    expect(redacted.output).toContain(
+      "PRT\tP04637\tCellular tumor antigen p53\t9606\tHomo sapiens\tUniProtKB\t2025_01\t42150.8",
+    );
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    const mcpRes = handleMcpRequest(
+      {
+        jsonrpc: "2.0",
+        id: 250,
+        method: "tools/call",
+        params: {
+          name: "phiguard_deidentify",
+          arguments: {
+            content: mztab,
+            profile: "hipaa",
+            mode: "redact",
+            format: "mztab",
+          },
+        },
+      },
+      "0.25.0",
+    );
+    const mcpData = JSON.parse(
+      (mcpRes?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("mztab");
+    expect(mcpData.output).toContain("PRT\tP04637");
+    expect(mcpData.output).not.toContain("MRN-884120");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-mztab-"));
+    try {
+      const inFile = path.join(tmpDir, "study.mztab");
+      const outFile = path.join(tmpDir, "study.safe.mztab");
+      fs.writeFileSync(inFile, mztab, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "mztab",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("marcus.bell@nordic-biomarkers.org");
+      expect(cliOut).toContain("PRT\tP04637");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
