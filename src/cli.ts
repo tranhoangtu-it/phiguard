@@ -55,6 +55,7 @@ const SCANNABLE_EXTS = new Set([
   ".sam",
   ".maf",
   ".mztab",
+  ".bioc",
   ".txt",
   ".md",
   ".csv",
@@ -90,7 +91,7 @@ Usage:
 Options:
   --profile <hipaa|vn-byt|jp-appi|all>   Jurisdiction compliance profile (default: all)
   --mode <redact|pseudonymize|date-shift> Transformation mode for 'clean' (default: pseudonymize)
-  --format <auto|text|fhir|fhir-ndjson|hl7v2|cda|atna|beacon|edifact|maf|mztab|ncpdp|x12|astm|odm|dataset-json|redcap|vcf|ped|sam|omop|openehr|e2b|phenopacket|vn-xml|csv> Override auto-detected format
+  --format <auto|text|fhir|fhir-ndjson|hl7v2|cda|atna|beacon|edifact|maf|mztab|bioc|ncpdp|x12|astm|odm|dataset-json|redcap|vcf|ped|sam|omop|openehr|e2b|phenopacket|vn-xml|csv> Override auto-detected format
   --secret <key>                         HMAC key for deterministic shifts & vault signing
   --vault <path>                         TokenVault JSON path (for clean reuse / reidentify)
   --vault-out <path>                     Write generated TokenVault JSON to disk

@@ -1,6 +1,7 @@
 import { isAstmLis2 } from "./astm.js";
 import { isAtnaAuditXml } from "./atna.js";
 import { isBeaconV2Json } from "./beacon.js";
+import { isBioCText } from "./bioc.js";
 import { isCdaXml } from "./cda.js";
 import {
   generalizeHipaaZip,
@@ -608,6 +609,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isMzTabText(trimmed)) {
     return "mztab";
+  }
+  if (isBioCText(trimmed)) {
+    return "bioc";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

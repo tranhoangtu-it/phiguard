@@ -3,6 +3,7 @@ import {
   PHI_RULES,
   SAMPLE_ATNA,
   SAMPLE_BEACON,
+  SAMPLE_BIOC_XML,
   SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
@@ -19,6 +20,7 @@ import {
   isAstmLis2,
   isAtnaAuditXml,
   isBeaconV2Json,
+  isBioCText,
   isCdiscOdmXml,
   isDatasetJson,
   isE2bSafetyReport,
@@ -484,6 +486,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_MZTAB,
   },
+  {
+    id: "bioc",
+    label: "BioC Clinical NLP XML",
+    profile: "hipaa",
+    content: SAMPLE_BIOC_XML,
+  },
 ];
 
 export {
@@ -496,6 +504,7 @@ export {
   SAMPLE_EDIFACT_MEDRPT,
   SAMPLE_MAF,
   SAMPLE_MZTAB,
+  SAMPLE_BIOC_XML,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PHENOPACKET,
   SAMPLE_REDCAP_EXPORT,
@@ -513,6 +522,7 @@ export {
   isEdifactHealthcare,
   isMafText,
   isMzTabText,
+  isBioCText,
   isNcpdpScriptXml,
   isOmopCdm,
   isOpenEhrComposition,

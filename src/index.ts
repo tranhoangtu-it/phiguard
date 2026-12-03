@@ -1,6 +1,7 @@
 import { isAstmLis2, processAstmLis2 } from "./astm.js";
 import { isAtnaAuditXml, processAtnaAuditXml } from "./atna.js";
 import { isBeaconV2Json, processBeaconV2Json } from "./beacon.js";
+import { isBioCText, processBioCText } from "./bioc.js";
 import { isCdaXml, processCdaXml } from "./cda.js";
 import { isClinicalCsv, processClinicalCsv } from "./csv.js";
 import { isDatasetJson, processDatasetJson } from "./dataset-json.js";
@@ -45,7 +46,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.25.0";
+export const APP_VERSION = "0.26.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -134,6 +135,11 @@ export {
   isMzTabText,
   processMzTabText,
 } from "./mztab.js";
+export {
+  SAMPLE_BIOC_XML,
+  isBioCText,
+  processBioCText,
+} from "./bioc.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -362,6 +368,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "mztab") {
     const res = processMzTabText(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "bioc") {
+    const res = processBioCText(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

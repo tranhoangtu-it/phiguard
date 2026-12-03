@@ -137,6 +137,9 @@ phiguard clean cohort.maf --profile hipaa --mode date-shift -o cohort.safe.maf
 # Clean HUPO-PSI mzTab (.mztab) clinical proteomics/metabolomics biomarker files (MTD contact/affiliation/ms_run paths, >89 age cap & COM comments) preserving UniProt accessions & PRT/PEP quantification rows
 phiguard clean study.mztab --profile hipaa --mode redact -o study.safe.mztab
 
+# Clean NCBI/NLM BioC Clinical NLP XML/JSON corpora (<document><id>, infon metadata, PHI NER annotations & passages) preserving Disease/Chemical/Gene MeSH ontologies
+phiguard clean n2c2-corpus.bioc.xml --profile hipaa --mode redact -o n2c2-corpus.safe.xml
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

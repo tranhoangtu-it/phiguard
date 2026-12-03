@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.25.0");
+    expect(APP_VERSION).toBe("0.26.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2733,6 +2733,99 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("marcus.bell@nordic-biomarkers.org");
       expect(cliOut).toContain("PRT\tP04637");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies BioC Clinical NLP XML/JSON corpora preserving MeSH ontologies (v0.26.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "bioc");
+    expect(preset).toBeDefined();
+    const biocXml = preset?.content ?? "";
+
+    expect(detectInputFormat(biocXml)).toBe("bioc");
+    const initialScan = scan(biocXml, { profile: "hipaa" });
+    expect(initialScan.format).toBe("bioc");
+    expect(initialScan.findings.some((f) => f.ruleId === "bioc-document-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "bioc-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "bioc-phi-annotation")).toBe(true);
+
+    const redacted = deidentify(biocXml, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("bioc");
+    expect(redacted.output).not.toContain("SUBJ-VANCE-1934");
+    expect(redacted.output).not.toContain("Elena Vance");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("Nordic General Hospital");
+    expect(redacted.output).not.toContain("1934-05-12");
+    expect(redacted.output).not.toContain("617-555-0194");
+    expect(redacted.output).toContain("MESH:D015470");
+    expect(redacted.output).toContain("Acute Myeloid Leukemia");
+    expect(redacted.output).toContain("90+");
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    const biocJson = JSON.stringify({
+      source: "n2c2-json",
+      documents: [
+        {
+          id: "SUBJ-884",
+          infons: {
+            patient_name: "Elena Vance",
+            dob: "1934-05-12",
+            hospital: "Nordic General Hospital",
+          },
+          passages: [
+            {
+              offset: 0,
+              text: "Elena Vance seen at Nordic General Hospital for Acute Myeloid Leukemia.",
+              annotations: [
+                { infons: { type: "PATIENT" }, text: "Elena Vance" },
+                {
+                  infons: { type: "Disease", identifier: "MESH:D015470" },
+                  text: "Acute Myeloid Leukemia",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(detectInputFormat(biocJson)).toBe("bioc");
+    const cleanJson = deidentify(biocJson, { profile: "hipaa", mode: "redact" });
+    expect(cleanJson.output).not.toContain("Elena Vance");
+    expect(cleanJson.output).not.toContain("SUBJ-884");
+    expect(cleanJson.output).toContain("MESH:D015470");
+    expect(cleanJson.output).toContain("Acute Myeloid Leukemia");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-bioc-"));
+    try {
+      const inFile = path.join(tmpDir, "notes.bioc");
+      const outFile = path.join(tmpDir, "notes.safe.bioc");
+      fs.writeFileSync(inFile, biocXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "bioc",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("SUBJ-VANCE-1934");
+      expect(cliOut).toContain("MESH:D015470");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

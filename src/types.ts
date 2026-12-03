@@ -28,6 +28,7 @@ export type InputFormat =
   | "edifact"
   | "maf"
   | "mztab"
+  | "bioc"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";
