@@ -125,6 +125,9 @@ phiguard clean aligned.sam --profile hipaa --mode date-shift -o aligned.safe.sam
 # Clean IHE ATNA AuditMessage XML logs (EventDateTime, ActiveParticipant UserID/IP, AuditSource, ParticipantObjectID/Name & Base64 Query)
 phiguard clean atna-audit.xml --profile hipaa --mode date-shift -o atna-audit.safe.xml
 
+# Clean GA4GH Beacon v2 JSON genomic discovery responses (individual/biosample IDs, DOB, >89 age cap, geography & notes) while preserving variants & HPO/MONDO ontologies
+phiguard clean beacon-response.json --profile hipaa --mode date-shift -o beacon-response.safe.json
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

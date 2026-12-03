@@ -1,5 +1,6 @@
 import { isAstmLis2, processAstmLis2 } from "./astm.js";
 import { isAtnaAuditXml, processAtnaAuditXml } from "./atna.js";
+import { isBeaconV2Json, processBeaconV2Json } from "./beacon.js";
 import { isCdaXml, processCdaXml } from "./cda.js";
 import { isClinicalCsv, processClinicalCsv } from "./csv.js";
 import { isDatasetJson, processDatasetJson } from "./dataset-json.js";
@@ -41,7 +42,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.21.0";
+export const APP_VERSION = "0.22.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -110,6 +111,11 @@ export {
   isAtnaAuditXml,
   processAtnaAuditXml,
 } from "./atna.js";
+export {
+  SAMPLE_BEACON,
+  isBeaconV2Json,
+  processBeaconV2Json,
+} from "./beacon.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -302,6 +308,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "atna") {
     const res = processAtnaAuditXml(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "beacon") {
+    const res = processBeaconV2Json(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

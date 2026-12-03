@@ -1,5 +1,6 @@
 import { isAstmLis2 } from "./astm.js";
 import { isAtnaAuditXml } from "./atna.js";
+import { isBeaconV2Json } from "./beacon.js";
 import { isCdaXml } from "./cda.js";
 import {
   generalizeHipaaZip,
@@ -546,6 +547,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
     }
     if (isPhenopacketJson(trimmed)) {
       return "phenopacket";
+    }
+    if (isBeaconV2Json(trimmed)) {
+      return "beacon";
     }
     if (isDatasetJson(trimmed)) {
       return "dataset-json";

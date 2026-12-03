@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.21.0");
+    expect(APP_VERSION).toBe("0.22.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2362,6 +2362,109 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("Sarah Connor");
       expect(cliOut).toContain('EventActionCode="R"');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies GA4GH Beacon v2 JSON preserving ontologies & variants while capping >89 age (v0.22.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "beacon");
+    expect(preset).toBeDefined();
+    const beaconJson = preset?.content ?? "";
+
+    expect(detectInputFormat(beaconJson)).toBe("beacon");
+    const initialScan = scan(beaconJson, { profile: "hipaa" });
+    expect(initialScan.format).toBe("beacon");
+    expect(initialScan.findings.some((f) => f.ruleId === "beacon-individual-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "beacon-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "beacon-geographic-origin")).toBe(true);
+
+    const shifted = deidentify(beaconJson, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "beacon-unit-key",
+      referenceYear: 2026,
+    });
+    expect(shifted.format).toBe("beacon");
+    expect(shifted.findings.length).toBeGreaterThanOrEqual(8);
+    expect(shifted.output).not.toContain("PAT-VANCE-1934");
+    expect(shifted.output).not.toContain("SPEC-TUMOR-88412");
+    expect(shifted.output).not.toContain("MRN-88412");
+    expect(shifted.output).not.toContain("eleanor.vance@example.org");
+    expect(shifted.output).not.toContain("Boston, MA 02114");
+    expect(shifted.output).not.toContain("P92Y");
+    expect(shifted.output).toContain("P90Y");
+    expect(shifted.output).toContain("NCIT:C16576");
+    expect(shifted.output).toContain("MONDO:0007254");
+    expect(shifted.output).toContain("HP:0003002");
+    expect(shifted.output).toContain("UBERON:0000310");
+    expect(shifted.output).toContain("17:43094464:G:A");
+
+    // Cross-collection referential integrity: individualId & biosampleId map identically across resultSets & collections
+    const parsedOut = JSON.parse(shifted.output) as {
+      response: {
+        resultSets: Array<{
+          id: string;
+          results: Array<{ id: string; info: { biosampleId: string } }>;
+        }>;
+        collections: Array<{ id: string; individualId: string }>;
+      };
+    };
+    const remappedInd = parsedOut.response.resultSets[0]?.results[0]?.id;
+    const remappedBio = parsedOut.response.resultSets[0]?.results[0]?.info.biosampleId;
+    expect(remappedInd).toMatch(/^\[PATIENT_\d+\]$/);
+    expect(remappedBio).toMatch(/^\[MRN_\d+\]$/);
+    expect(parsedOut.response.resultSets[0]?.id).toBe("cohort-brca1");
+    expect(parsedOut.response.collections[0]?.individualId).toBe(remappedInd);
+    expect(parsedOut.response.collections[0]?.id).toBe(remappedBio);
+
+    const mcpRes = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 22,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: beaconJson,
+          profile: "hipaa",
+          mode: "redact",
+          format: "beacon",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpRes?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("beacon");
+    expect(mcpData.output).toContain("MONDO:0007254");
+    expect(mcpData.output).not.toContain("PAT-VANCE-1934");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-beacon-"));
+    try {
+      const inFile = path.join(tmpDir, "beacon.json");
+      const outFile = path.join(tmpDir, "beacon.safe.json");
+      fs.writeFileSync(inFile, beaconJson, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "beacon",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("PAT-VANCE-1934");
+      expect(cliOut).toContain("17:43094464:G:A");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
