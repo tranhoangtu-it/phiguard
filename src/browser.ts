@@ -14,6 +14,7 @@ import {
   SAMPLE_MZID_XML,
   SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
+  SAMPLE_MZXML,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PED,
   SAMPLE_PEPXML,
@@ -39,6 +40,7 @@ import {
   isMzIdentMlXml,
   isMzMlXml,
   isMzTabText,
+  isMzXml,
   isNcpdpScriptXml,
   isOmopCdm,
   isOpenEhrComposition,
@@ -548,6 +550,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_MGF,
   },
+  {
+    id: "mzxml",
+    label: "ISB Sashimi mzXML (.mzXML)",
+    profile: "hipaa",
+    content: SAMPLE_MZXML,
+  },
 ];
 
 export {
@@ -564,6 +572,7 @@ export {
   SAMPLE_MZID_XML,
   SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
+  SAMPLE_MZXML,
   SAMPLE_PEPXML,
   SAMPLE_BIOC_XML,
   SAMPLE_I2B2_PDO_XML,
@@ -592,6 +601,7 @@ export {
   isPedText,
   isPepXml,
   isMgfText,
+  isMzXml,
   isPhenopacketJson,
   isRedcapJson,
   isSamText,

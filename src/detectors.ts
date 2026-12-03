@@ -25,6 +25,7 @@ import { isMgfText } from "./mgf.js";
 import { isMzIdentMlXml } from "./mzid.js";
 import { isMzMlXml } from "./mzml.js";
 import { isMzTabText } from "./mztab.js";
+import { isMzXml } from "./mzxml.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
@@ -640,6 +641,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isMgfText(trimmed)) {
     return "mgf";
+  }
+  if (isMzXml(trimmed)) {
+    return "mzxml";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.33.0");
+    expect(APP_VERSION).toBe("0.34.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -3276,6 +3276,71 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain("PEPMASS=1219.5521 48200.0");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies ISB Sashimi mzXML (.mzXML) preserving precursorMz & Base64 peaks (v0.34.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "mzxml");
+    expect(preset).toBeDefined();
+    const mzxmlText = preset?.content ?? "";
+
+    expect(detectInputFormat(mzxmlText)).toBe("mzxml");
+    const initialScan = scan(mzxmlText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("mzxml");
+    expect(initialScan.findings.some((f) => f.ruleId === "mzxml-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mzxml-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mzxml-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(mzxmlText, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("mzxml");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("C:/Users/mbell");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain(
+      '<precursorMz precursorIntensity="48200.0" precursorCharge="3" activationMethod="HCD">1219.5521</precursorMz>',
+    );
+    expect(redacted.output).toContain("Q84rSUQAAABDxO06RBMAAA==");
+
+    // Idempotency check
+    const second = deidentify(redacted.output, { profile: "hipaa", mode: "redact" });
+    expect(second.findings.length).toBe(0);
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-mzxml-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.mzxml");
+      const outFile = path.join(tmpDir, "cohort.safe.mzxml");
+      fs.writeFileSync(inFile, mzxmlText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "mzxml",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain("Q84rSUQAAABDxO06RBMAAA==");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

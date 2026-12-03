@@ -63,6 +63,7 @@ const SCANNABLE_EXTS = new Set([
   ".mzml",
   ".pepxml",
   ".mgf",
+  ".mzxml",
   ".gff3",
   ".txt",
   ".md",
@@ -99,7 +100,7 @@ Usage:
 Options:
   --profile <hipaa|vn-byt|jp-appi|all>   Jurisdiction compliance profile (default: all)
   --mode <redact|pseudonymize|date-shift> Transformation mode for 'clean' (default: pseudonymize)
-  --format <auto|text|fhir|fhir-ndjson|hl7v2|cda|atna|beacon|edifact|maf|mztab|bioc|i2b2|sdrf|mzid|mzml|pepxml|mgf|gff3|ncpdp|x12|astm|odm|dataset-json|redcap|vcf|ped|sam|omop|openehr|e2b|phenopacket|vn-xml|csv> Override auto-detected format
+  --format <auto|text|fhir|fhir-ndjson|hl7v2|cda|atna|beacon|edifact|maf|mztab|bioc|i2b2|sdrf|mzid|mzml|pepxml|mgf|mzxml|gff3|ncpdp|x12|astm|odm|dataset-json|redcap|vcf|ped|sam|omop|openehr|e2b|phenopacket|vn-xml|csv> Override auto-detected format
   --secret <key>                         HMAC key for deterministic shifts & vault signing
   --vault <path>                         TokenVault JSON path (for clean reuse / reidentify)
   --vault-out <path>                     Write generated TokenVault JSON to disk

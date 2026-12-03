@@ -161,6 +161,9 @@ phiguard clean cohort.pep.xml --profile hipaa --mode redact -o cohort.safe.pep.x
 # Clean HUPO-PSI Mascot Generic Format (.mgf) LC-MS/MS peak lists preserving PEPMASS, CHARGE, RTINSECONDS & m/z-intensity peaks
 phiguard clean cohort.mgf --profile hipaa --mode redact -o cohort.safe.mgf
 
+# Clean ISB Sashimi mzXML (.mzXML) proteomics scans preserving precursorMz & Base64 peaks
+phiguard clean cohort.mzXML --profile hipaa --mode redact -o cohort.safe.mzXML
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 
