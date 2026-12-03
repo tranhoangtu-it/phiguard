@@ -21,6 +21,7 @@ import { isEdifactHealthcare } from "./edifact.js";
 import { isGff3Text } from "./gff3.js";
 import { isI2b2PdoXml } from "./i2b2.js";
 import { isMafText } from "./maf.js";
+import { isMgfText } from "./mgf.js";
 import { isMzIdentMlXml } from "./mzid.js";
 import { isMzMlXml } from "./mzml.js";
 import { isMzTabText } from "./mztab.js";
@@ -636,6 +637,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isPepXml(trimmed)) {
     return "pepxml";
+  }
+  if (isMgfText(trimmed)) {
+    return "mgf";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

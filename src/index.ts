@@ -20,6 +20,7 @@ import { isGff3Text, processGff3Text } from "./gff3.js";
 import { processHl7v2 } from "./hl7v2.js";
 import { isI2b2PdoXml, processI2b2PdoXml } from "./i2b2.js";
 import { isMafText, processMafText } from "./maf.js";
+import { isMgfText, processMgf } from "./mgf.js";
 import { isMzIdentMlXml, processMzIdentMlXml } from "./mzid.js";
 import { isMzMlXml, processMzMlXml } from "./mzml.js";
 import { isMzTabText, processMzTabText } from "./mztab.js";
@@ -52,7 +53,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.32.0";
+export const APP_VERSION = "0.33.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -176,6 +177,11 @@ export {
   isPepXml,
   processPepXml,
 } from "./pepxml.js";
+export {
+  SAMPLE_MGF,
+  isMgfText,
+  processMgf,
+} from "./mgf.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -467,6 +473,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "pepxml") {
     const res = processPepXml(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "mgf") {
+    const res = processMgf(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

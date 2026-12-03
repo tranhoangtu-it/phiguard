@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.32.0");
+    expect(APP_VERSION).toBe("0.33.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -3210,6 +3210,72 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain("sp|P04637|P53_HUMAN");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies HUPO-PSI Mascot Generic Format (.mgf) preserving PEPMASS & peaks (v0.33.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "mgf");
+    expect(preset).toBeDefined();
+    const mgfText = preset?.content ?? "";
+
+    expect(detectInputFormat(mgfText)).toBe("mgf");
+    const initialScan = scan(mgfText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("mgf");
+    expect(initialScan.findings.some((f) => f.ruleId === "mgf-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mgf-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mgf-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(mgfText, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("mgf");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("C:\\Users\\mbell");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain("BEGIN IONS");
+    expect(redacted.output).toContain("PEPMASS=1219.5521 48200.0");
+    expect(redacted.output).toContain("CHARGE=3+");
+    expect(redacted.output).toContain("548.2941 9410.2");
+    expect(redacted.output).toContain("END IONS");
+
+    // Idempotency check
+    const second = deidentify(redacted.output, { profile: "hipaa", mode: "redact" });
+    expect(second.findings.length).toBe(0);
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-mgf-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.mgf");
+      const outFile = path.join(tmpDir, "cohort.safe.mgf");
+      fs.writeFileSync(inFile, mgfText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "mgf",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain("PEPMASS=1219.5521 48200.0");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

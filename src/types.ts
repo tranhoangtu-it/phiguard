@@ -34,6 +34,7 @@ export type InputFormat =
   | "mzid"
   | "mzml"
   | "pepxml"
+  | "mgf"
   | "gff3"
   | "csv";
 

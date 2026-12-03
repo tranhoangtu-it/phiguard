@@ -10,6 +10,7 @@ import {
   SAMPLE_GFF3,
   SAMPLE_I2B2_PDO_XML,
   SAMPLE_MAF,
+  SAMPLE_MGF,
   SAMPLE_MZID_XML,
   SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
@@ -34,6 +35,7 @@ import {
   isGff3Text,
   isI2b2PdoXml,
   isMafText,
+  isMgfText,
   isMzIdentMlXml,
   isMzMlXml,
   isMzTabText,
@@ -540,6 +542,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_PEPXML,
   },
+  {
+    id: "mgf",
+    label: "HUPO-PSI Mascot Generic (.mgf)",
+    profile: "hipaa",
+    content: SAMPLE_MGF,
+  },
 ];
 
 export {
@@ -552,6 +560,7 @@ export {
   SAMPLE_EDIFACT_MEDRPT,
   SAMPLE_GFF3,
   SAMPLE_MAF,
+  SAMPLE_MGF,
   SAMPLE_MZID_XML,
   SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
@@ -582,6 +591,7 @@ export {
   isOpenEhrComposition,
   isPedText,
   isPepXml,
+  isMgfText,
   isPhenopacketJson,
   isRedcapJson,
   isSamText,
