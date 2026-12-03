@@ -7,6 +7,7 @@ import {
   SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
+  SAMPLE_I2B2_PDO_XML,
   SAMPLE_MAF,
   SAMPLE_MZTAB,
   SAMPLE_OPENEHR_COMPOSITION,
@@ -25,6 +26,7 @@ import {
   isDatasetJson,
   isE2bSafetyReport,
   isEdifactHealthcare,
+  isI2b2PdoXml,
   isMafText,
   isMzTabText,
   isNcpdpScriptXml,
@@ -492,6 +494,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_BIOC_XML,
   },
+  {
+    id: "i2b2",
+    label: "i2b2 PDO Clinical Warehouse XML",
+    profile: "hipaa",
+    content: SAMPLE_I2B2_PDO_XML,
+  },
 ];
 
 export {
@@ -505,6 +513,7 @@ export {
   SAMPLE_MAF,
   SAMPLE_MZTAB,
   SAMPLE_BIOC_XML,
+  SAMPLE_I2B2_PDO_XML,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PHENOPACKET,
   SAMPLE_REDCAP_EXPORT,
@@ -523,6 +532,7 @@ export {
   isMafText,
   isMzTabText,
   isBioCText,
+  isI2b2PdoXml,
   isNcpdpScriptXml,
   isOmopCdm,
   isOpenEhrComposition,

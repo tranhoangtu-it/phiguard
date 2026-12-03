@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.26.0");
+    expect(APP_VERSION).toBe("0.27.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2826,6 +2826,76 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("SUBJ-VANCE-1934");
       expect(cliOut).toContain("MESH:D015470");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies i2b2 PDO XML exports preserving LOINC/ICD10 codes & numeric results (v0.27.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "i2b2");
+    expect(preset).toBeDefined();
+    const pdoXml = preset?.content ?? "";
+
+    expect(detectInputFormat(pdoXml)).toBe("i2b2");
+    const initialScan = scan(pdoXml, { profile: "hipaa" });
+    expect(initialScan.format).toBe("i2b2");
+    expect(initialScan.findings.some((f) => f.ruleId === "i2b2-patient_id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "i2b2-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "i2b2-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(pdoXml, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("i2b2");
+    expect(redacted.output).not.toContain("MRN-9928471");
+    expect(redacted.output).not.toContain("Vance, Elena");
+    expect(redacted.output).not.toContain("Elena Vance");
+    expect(redacted.output).not.toContain("ENC-88412");
+    expect(redacted.output).not.toContain("Dr. Marcus Bell");
+    expect(redacted.output).not.toContain("Mass General Brigham Floor 7");
+    expect(redacted.output).toContain('<param column="birth_date">1900-01-01</param>');
+    expect(redacted.output).toContain('<param column="age_in_years_num">90+</param>');
+    expect(redacted.output).toContain("<concept_cd>LOINC:2339-0</concept_cd>");
+    expect(redacted.output).toContain("<nval_num>118.4</nval_num>");
+    expect(redacted.output).toContain("<units_cd>mg/dL</units_cd>");
+
+    const shifted = deidentify(pdoXml, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "i2b2-secret",
+      referenceYear: 2026,
+    });
+    expect(shifted.output).not.toContain("2025-03-14");
+    expect(shifted.output).toContain("LOINC:2339-0");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-i2b2-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.pdo");
+      const outFile = path.join(tmpDir, "cohort.safe.pdo");
+      fs.writeFileSync(inFile, pdoXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "i2b2",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-9928471");
+      expect(cliOut).toContain("<concept_cd>LOINC:2339-0</concept_cd>");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

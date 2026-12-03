@@ -140,6 +140,9 @@ phiguard clean study.mztab --profile hipaa --mode redact -o study.safe.mztab
 # Clean NCBI/NLM BioC Clinical NLP XML/JSON corpora (<document><id>, infon metadata, PHI NER annotations & passages) preserving Disease/Chemical/Gene MeSH ontologies
 phiguard clean n2c2-corpus.bioc.xml --profile hipaa --mode redact -o n2c2-corpus.safe.xml
 
+# Clean i2b2 Patient Data Object (PDO) XML warehouse exports (<patient_id>, <event_id>, <observer_cd>, birth_date, age >89 cap & <observation_blob>) preserving LOINC/ICD10 concept_cd & nval_num
+phiguard clean cohort.pdo.xml --profile hipaa --mode pseudonymize -o cohort.safe.pdo.xml
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

@@ -18,6 +18,7 @@ import { isDatasetJson } from "./dataset-json.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isE2bSafetyReport } from "./e2b.js";
 import { isEdifactHealthcare } from "./edifact.js";
+import { isI2b2PdoXml } from "./i2b2.js";
 import { isMafText } from "./maf.js";
 import { isMzTabText } from "./mztab.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
@@ -612,6 +613,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isBioCText(trimmed)) {
     return "bioc";
+  }
+  if (isI2b2PdoXml(trimmed)) {
+    return "i2b2";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";
