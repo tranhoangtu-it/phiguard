@@ -20,6 +20,7 @@ import { isE2bSafetyReport } from "./e2b.js";
 import { isEdifactHealthcare } from "./edifact.js";
 import { isI2b2PdoXml } from "./i2b2.js";
 import { isMafText } from "./maf.js";
+import { isMzIdentMlXml } from "./mzid.js";
 import { isMzTabText } from "./mztab.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
@@ -608,6 +609,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isMafText(trimmed)) {
     return "maf";
+  }
+  if (isMzIdentMlXml(trimmed)) {
+    return "mzid";
   }
   if (isMzTabText(trimmed)) {
     return "mztab";

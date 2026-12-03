@@ -9,6 +9,7 @@ import {
   SAMPLE_EDIFACT_MEDRPT,
   SAMPLE_I2B2_PDO_XML,
   SAMPLE_MAF,
+  SAMPLE_MZID_XML,
   SAMPLE_MZTAB,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PED,
@@ -29,6 +30,7 @@ import {
   isEdifactHealthcare,
   isI2b2PdoXml,
   isMafText,
+  isMzIdentMlXml,
   isMzTabText,
   isNcpdpScriptXml,
   isOmopCdm,
@@ -508,6 +510,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_SDRF_TSV,
   },
+  {
+    id: "mzid",
+    label: "HUPO-PSI mzIdentML (.mzid) XML",
+    profile: "hipaa",
+    content: SAMPLE_MZID_XML,
+  },
 ];
 
 export {
@@ -519,6 +527,7 @@ export {
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
   SAMPLE_MAF,
+  SAMPLE_MZID_XML,
   SAMPLE_MZTAB,
   SAMPLE_BIOC_XML,
   SAMPLE_I2B2_PDO_XML,
@@ -549,6 +558,7 @@ export {
   isRedcapJson,
   isSamText,
   isSdrfText,
+  isMzIdentMlXml,
   isVcfText,
   isValidDea,
   isValidJapanMyNumber,

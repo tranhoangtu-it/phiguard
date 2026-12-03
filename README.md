@@ -146,6 +146,9 @@ phiguard clean cohort.pdo.xml --profile hipaa --mode pseudonymize -o cohort.safe
 # Clean EMBL-EBI MAGE-TAB SDRF-Proteomics (.sdrf.tsv) sample/assay tables preserving Organism/Disease/Tissue ontologies & Orbitrap instrument metadata
 phiguard clean cohort.sdrf.tsv --profile hipaa --mode redact -o cohort.safe.sdrf.tsv
 
+# Clean HUPO-PSI mzIdentML (.mzid) proteomics identification XML preserving DBSequence, PeptideSequence & MS-GF:QValue
+phiguard clean cohort.mzid --profile hipaa --mode redact -o cohort.safe.mzid
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.28.0");
+    expect(APP_VERSION).toBe("0.29.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2959,6 +2959,69 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain("Orbitrap Exploris 480");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies HUPO-PSI mzIdentML (.mzid) XML preserving DBSequence & PeptideSequence (v0.29.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "mzid");
+    expect(preset).toBeDefined();
+    const mzidXml = preset?.content ?? "";
+
+    expect(detectInputFormat(mzidXml)).toBe("mzid");
+    const initialScan = scan(mzidXml, { profile: "hipaa" });
+    expect(initialScan.format).toBe("mzid");
+    expect(initialScan.findings.some((f) => f.ruleId === "mzid-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mzid-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mzid-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(mzidXml, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("mzid");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("e.vance@nordicproteomics.org");
+    expect(redacted.output).not.toContain("Nordic Precision Proteomics Core");
+    expect(redacted.output).not.toContain("C:\\Users\\mbell");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01T00:00:00");
+    expect(redacted.output).toContain("P04637");
+    expect(redacted.output).toContain("SPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPR");
+    expect(redacted.output).toContain("Orbitrap Exploris 480");
+    expect(redacted.output).toContain('MS-GF:QValue" value="0.0021"');
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-mzid-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.mzid");
+      const outFile = path.join(tmpDir, "cohort.safe.mzid");
+      fs.writeFileSync(inFile, mzidXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "mzid",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain("SPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPR");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
