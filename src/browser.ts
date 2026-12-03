@@ -15,6 +15,7 @@ import {
   SAMPLE_PHENOPACKET,
   SAMPLE_REDCAP_EXPORT,
   SAMPLE_SAM,
+  SAMPLE_SDRF_TSV,
   SAMPLE_VCF,
   deidentify,
   detectInputFormat,
@@ -36,6 +37,7 @@ import {
   isPhenopacketJson,
   isRedcapJson,
   isSamText,
+  isSdrfText,
   isValidDea,
   isValidJapanMyNumber,
   isValidMedicareMbi,
@@ -500,6 +502,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_I2B2_PDO_XML,
   },
+  {
+    id: "sdrf",
+    label: "EMBL-EBI SDRF-Proteomics TSV",
+    profile: "hipaa",
+    content: SAMPLE_SDRF_TSV,
+  },
 ];
 
 export {
@@ -540,6 +548,7 @@ export {
   isPhenopacketJson,
   isRedcapJson,
   isSamText,
+  isSdrfText,
   isVcfText,
   isValidDea,
   isValidJapanMyNumber,

@@ -30,6 +30,7 @@ import { isPedText } from "./ped.js";
 import { isPhenopacketJson } from "./phenopacket.js";
 import { isRedcapJson } from "./redcap.js";
 import { isSamText } from "./sam.js";
+import { isSdrfText } from "./sdrf.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -616,6 +617,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isI2b2PdoXml(trimmed)) {
     return "i2b2";
+  }
+  if (isSdrfText(trimmed)) {
+    return "sdrf";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

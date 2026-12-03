@@ -29,6 +29,7 @@ import { isPedText, processPedText } from "./ped.js";
 import { isPhenopacketJson, processPhenopacketJson } from "./phenopacket.js";
 import { isRedcapJson, processRedcapJson } from "./redcap.js";
 import { isSamText, processSamText } from "./sam.js";
+import { isSdrfText, processSdrfText } from "./sdrf.js";
 import type {
   DeidentifyOptions,
   DeidentifyResult,
@@ -47,7 +48,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.27.0";
+export const APP_VERSION = "0.28.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -146,6 +147,11 @@ export {
   isI2b2PdoXml,
   processI2b2PdoXml,
 } from "./i2b2.js";
+export {
+  SAMPLE_SDRF_TSV,
+  isSdrfText,
+  processSdrfText,
+} from "./sdrf.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -392,6 +398,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "i2b2") {
     const res = processI2b2PdoXml(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "sdrf") {
+    const res = processSdrfText(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

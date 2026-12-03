@@ -143,6 +143,9 @@ phiguard clean n2c2-corpus.bioc.xml --profile hipaa --mode redact -o n2c2-corpus
 # Clean i2b2 Patient Data Object (PDO) XML warehouse exports (<patient_id>, <event_id>, <observer_cd>, birth_date, age >89 cap & <observation_blob>) preserving LOINC/ICD10 concept_cd & nval_num
 phiguard clean cohort.pdo.xml --profile hipaa --mode pseudonymize -o cohort.safe.pdo.xml
 
+# Clean EMBL-EBI MAGE-TAB SDRF-Proteomics (.sdrf.tsv) sample/assay tables preserving Organism/Disease/Tissue ontologies & Orbitrap instrument metadata
+phiguard clean cohort.sdrf.tsv --profile hipaa --mode redact -o cohort.safe.sdrf.tsv
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

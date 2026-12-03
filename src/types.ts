@@ -30,6 +30,7 @@ export type InputFormat =
   | "mztab"
   | "bioc"
   | "i2b2"
+  | "sdrf"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

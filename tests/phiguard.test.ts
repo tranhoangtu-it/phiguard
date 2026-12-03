@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.27.0");
+    expect(APP_VERSION).toBe("0.28.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2896,6 +2896,69 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-9928471");
       expect(cliOut).toContain("<concept_cd>LOINC:2339-0</concept_cd>");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies SDRF-Proteomics TSV metadata preserving ontology & instrument columns (v0.28.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "sdrf");
+    expect(preset).toBeDefined();
+    const sdrfTsv = preset?.content ?? "";
+
+    expect(detectInputFormat(sdrfTsv)).toBe("sdrf");
+    const initialScan = scan(sdrfTsv, { profile: "hipaa" });
+    expect(initialScan.format).toBe("sdrf");
+    expect(initialScan.findings.some((f) => f.ruleId === "sdrf-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "sdrf-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "sdrf-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(sdrfTsv, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("sdrf");
+    expect(redacted.output).not.toContain("Vance, Elena");
+    expect(redacted.output).not.toContain("Elena Vance");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("Dr. Marcus Bell");
+    expect(redacted.output).not.toContain("m.bell@nordichospital.org");
+    expect(redacted.output).not.toContain("Nordic Brain Biobank");
+    expect(redacted.output).not.toContain("C:\\Users\\mbell");
+    expect(redacted.output).toContain("90+Y");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain("Homo sapiens");
+    expect(redacted.output).toContain("Alzheimer disease");
+    expect(redacted.output).toContain("Orbitrap Exploris 480");
+    expect(redacted.output).toContain("/redacted/Vance_Elena_MRN884120.raw");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-sdrf-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.sdrf");
+      const outFile = path.join(tmpDir, "cohort.safe.sdrf");
+      fs.writeFileSync(inFile, sdrfTsv, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "sdrf",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain("Orbitrap Exploris 480");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
