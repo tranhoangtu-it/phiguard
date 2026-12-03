@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.31.0");
+    expect(APP_VERSION).toBe("0.32.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -3149,6 +3149,67 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain('accession="MS:1000744"');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies TPP/ProteoWizard PepXML (.pep.xml) preserving peptide & P04637 PSMs (v0.32.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "pepxml");
+    expect(preset).toBeDefined();
+    const pepText = preset?.content ?? "";
+
+    expect(detectInputFormat(pepText)).toBe("pepxml");
+    const initialScan = scan(pepText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("pepxml");
+    expect(initialScan.findings.some((f) => f.ruleId === "pepxml-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "pepxml-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "pepxml-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(pepText, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("pepxml");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("Nordic Precision Proteomics Core");
+    expect(redacted.output).not.toContain("C:\\Users\\mbell");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain('peptide="SPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPR"');
+    expect(redacted.output).toContain('protein="sp|P04637|P53_HUMAN"');
+    expect(redacted.output).toContain('<search_score name="expect" value="0.0012"/>');
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-pepxml-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.pepxml");
+      const outFile = path.join(tmpDir, "cohort.safe.pepxml");
+      fs.writeFileSync(inFile, pepText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "pepxml",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain("sp|P04637|P53_HUMAN");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

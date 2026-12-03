@@ -15,6 +15,7 @@ import {
   SAMPLE_MZTAB,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PED,
+  SAMPLE_PEPXML,
   SAMPLE_PHENOPACKET,
   SAMPLE_REDCAP_EXPORT,
   SAMPLE_SAM,
@@ -40,6 +41,7 @@ import {
   isOmopCdm,
   isOpenEhrComposition,
   isPedText,
+  isPepXml,
   isPhenopacketJson,
   isRedcapJson,
   isSamText,
@@ -532,6 +534,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_MZML_XML,
   },
+  {
+    id: "pepxml",
+    label: "TPP ProteoWizard PepXML (.pep.xml)",
+    profile: "hipaa",
+    content: SAMPLE_PEPXML,
+  },
 ];
 
 export {
@@ -547,6 +555,7 @@ export {
   SAMPLE_MZID_XML,
   SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
+  SAMPLE_PEPXML,
   SAMPLE_BIOC_XML,
   SAMPLE_I2B2_PDO_XML,
   SAMPLE_OPENEHR_COMPOSITION,
@@ -572,6 +581,7 @@ export {
   isOmopCdm,
   isOpenEhrComposition,
   isPedText,
+  isPepXml,
   isPhenopacketJson,
   isRedcapJson,
   isSamText,

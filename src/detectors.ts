@@ -30,6 +30,7 @@ import { isCdiscOdmXml } from "./odm.js";
 import { isOmopCdm } from "./omop.js";
 import { isOpenEhrComposition } from "./openehr.js";
 import { isPedText } from "./ped.js";
+import { isPepXml } from "./pepxml.js";
 import { isPhenopacketJson } from "./phenopacket.js";
 import { isRedcapJson } from "./redcap.js";
 import { isSamText } from "./sam.js";
@@ -632,6 +633,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isMzMlXml(trimmed)) {
     return "mzml";
+  }
+  if (isPepXml(trimmed)) {
+    return "pepxml";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

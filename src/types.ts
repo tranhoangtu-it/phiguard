@@ -33,6 +33,7 @@ export type InputFormat =
   | "sdrf"
   | "mzid"
   | "mzml"
+  | "pepxml"
   | "gff3"
   | "csv";
 

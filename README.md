@@ -155,6 +155,9 @@ phiguard clean cohort.gff3 --profile hipaa --mode redact -o cohort.safe.gff3
 # Clean HUPO-PSI mzML (.mzML) mass spectrometry LC-MS/MS proteomics XML preserving MS1/MSn levels, selected ion m/z & binary spectra
 phiguard clean cohort.mzML --profile hipaa --mode redact -o cohort.safe.mzML
 
+# Clean TPP/ProteoWizard PepXML (.pep.xml) proteomics identifications preserving Peptide/Protein (P04637) PSMs & expect scores
+phiguard clean cohort.pep.xml --profile hipaa --mode redact -o cohort.safe.pep.xml
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

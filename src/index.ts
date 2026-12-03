@@ -29,6 +29,7 @@ import { isCdiscOdmXml, processCdiscOdmXml } from "./odm.js";
 import { isOmopCdm, processOmopCdm } from "./omop.js";
 import { isOpenEhrComposition, processOpenEhrComposition } from "./openehr.js";
 import { isPedText, processPedText } from "./ped.js";
+import { isPepXml, processPepXml } from "./pepxml.js";
 import { isPhenopacketJson, processPhenopacketJson } from "./phenopacket.js";
 import { isRedcapJson, processRedcapJson } from "./redcap.js";
 import { isSamText, processSamText } from "./sam.js";
@@ -51,7 +52,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.31.0";
+export const APP_VERSION = "0.32.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -170,6 +171,11 @@ export {
   isMzMlXml,
   processMzMlXml,
 } from "./mzml.js";
+export {
+  SAMPLE_PEPXML,
+  isPepXml,
+  processPepXml,
+} from "./pepxml.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -452,6 +458,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "mzml") {
     const res = processMzMlXml(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "pepxml") {
+    const res = processPepXml(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,
