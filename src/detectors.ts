@@ -34,6 +34,7 @@ import { isOpenEhrComposition } from "./openehr.js";
 import { isPedText } from "./ped.js";
 import { isPepXml } from "./pepxml.js";
 import { isPhenopacketJson } from "./phenopacket.js";
+import { isProtXml } from "./protxml.js";
 import { isRedcapJson } from "./redcap.js";
 import { isSamText } from "./sam.js";
 import { isSdrfText } from "./sdrf.js";
@@ -644,6 +645,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isMzXml(trimmed)) {
     return "mzxml";
+  }
+  if (isProtXml(trimmed)) {
+    return "protxml";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

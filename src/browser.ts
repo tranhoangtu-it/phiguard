@@ -19,6 +19,7 @@ import {
   SAMPLE_PED,
   SAMPLE_PEPXML,
   SAMPLE_PHENOPACKET,
+  SAMPLE_PROTXML,
   SAMPLE_REDCAP_EXPORT,
   SAMPLE_SAM,
   SAMPLE_SDRF_TSV,
@@ -47,6 +48,7 @@ import {
   isPedText,
   isPepXml,
   isPhenopacketJson,
+  isProtXml,
   isRedcapJson,
   isSamText,
   isSdrfText,
@@ -556,6 +558,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_MZXML,
   },
+  {
+    id: "protxml",
+    label: "TPP ProtXML Protein Inference (.prot.xml)",
+    profile: "hipaa",
+    content: SAMPLE_PROTXML,
+  },
 ];
 
 export {
@@ -574,6 +582,7 @@ export {
   SAMPLE_MZTAB,
   SAMPLE_MZXML,
   SAMPLE_PEPXML,
+  SAMPLE_PROTXML,
   SAMPLE_BIOC_XML,
   SAMPLE_I2B2_PDO_XML,
   SAMPLE_OPENEHR_COMPOSITION,
@@ -603,6 +612,7 @@ export {
   isMgfText,
   isMzXml,
   isPhenopacketJson,
+  isProtXml,
   isRedcapJson,
   isSamText,
   isSdrfText,

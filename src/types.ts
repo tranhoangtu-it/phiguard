@@ -36,6 +36,7 @@ export type InputFormat =
   | "pepxml"
   | "mgf"
   | "mzxml"
+  | "protxml"
   | "gff3"
   | "csv";
 

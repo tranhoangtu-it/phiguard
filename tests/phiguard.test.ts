@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.34.0");
+    expect(APP_VERSION).toBe("0.35.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -3341,6 +3341,71 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain("Q84rSUQAAABDxO06RBMAAA==");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies TPP ProtXML (.prot.xml) preserving protein inference & peptide probabilities (v0.35.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "protxml");
+    expect(preset).toBeDefined();
+    const protxmlText = preset?.content ?? "";
+
+    expect(detectInputFormat(protxmlText)).toBe("protxml");
+    const initialScan = scan(protxmlText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("protxml");
+    expect(initialScan.findings.some((f) => f.ruleId === "protxml-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "protxml-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "protxml-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(protxmlText, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("protxml");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("m.bell@nordicproteomics.org");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain('protein_name="sp|P04637|P53_HUMAN"');
+    expect(redacted.output).toContain('percent_coverage="42.5"');
+    expect(redacted.output).toContain('peptide_sequence="SPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPR"');
+    expect(redacted.output).toContain('nsp_adjusted_probability="0.9994"');
+
+    // Idempotency check
+    const second = deidentify(redacted.output, { profile: "hipaa", mode: "redact" });
+    expect(second.findings.length).toBe(0);
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-protxml-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.prot.xml");
+      const outFile = path.join(tmpDir, "cohort.safe.prot.xml");
+      fs.writeFileSync(inFile, protxmlText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "protxml",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain('protein_name="sp|P04637|P53_HUMAN"');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

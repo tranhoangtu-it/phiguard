@@ -164,6 +164,9 @@ phiguard clean cohort.mgf --profile hipaa --mode redact -o cohort.safe.mgf
 # Clean ISB Sashimi mzXML (.mzXML) proteomics scans preserving precursorMz & Base64 peaks
 phiguard clean cohort.mzXML --profile hipaa --mode redact -o cohort.safe.mzXML
 
+# Clean TPP ProtXML (.prot.xml) protein inference reports preserving probability, percent_coverage & peptide_sequence
+phiguard clean cohort.prot.xml --profile hipaa --mode redact -o cohort.safe.prot.xml
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 
