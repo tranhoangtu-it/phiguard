@@ -1,6 +1,7 @@
 import {
   APP_VERSION,
   PHI_RULES,
+  SAMPLE_ATNA,
   SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_OPENEHR_COMPOSITION,
@@ -12,6 +13,7 @@ import {
   deidentify,
   detectInputFormat,
   isAstmLis2,
+  isAtnaAuditXml,
   isCdiscOdmXml,
   isDatasetJson,
   isE2bSafetyReport,
@@ -33,6 +35,7 @@ import {
   isX12Edi,
   listRules,
   processAstmLis2,
+  processAtnaAuditXml,
   processCdiscOdmXml,
   processDatasetJson,
   processE2bSafetyReport,
@@ -440,11 +443,18 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_SAM,
   },
+  {
+    id: "atna",
+    label: "IHE ATNA Audit XML",
+    profile: "hipaa",
+    content: SAMPLE_ATNA,
+  },
 ];
 
 export {
   APP_VERSION,
   PHI_RULES,
+  SAMPLE_ATNA,
   SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_OPENEHR_COMPOSITION,
@@ -456,6 +466,7 @@ export {
   deidentify,
   detectInputFormat,
   isAstmLis2,
+  isAtnaAuditXml,
   isCdiscOdmXml,
   isDatasetJson,
   isE2bSafetyReport,
@@ -477,6 +488,7 @@ export {
   isX12Edi,
   listRules,
   processAstmLis2,
+  processAtnaAuditXml,
   processCdiscOdmXml,
   processDatasetJson,
   processE2bSafetyReport,

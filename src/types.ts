@@ -23,6 +23,7 @@ export type InputFormat =
   | "vcf"
   | "ped"
   | "sam"
+  | "atna"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

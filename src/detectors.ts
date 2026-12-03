@@ -1,4 +1,5 @@
 import { isAstmLis2 } from "./astm.js";
+import { isAtnaAuditXml } from "./atna.js";
 import { isCdaXml } from "./cda.js";
 import {
   generalizeHipaaZip,
@@ -579,6 +580,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isCdaXml(trimmed)) {
     return "cda";
+  }
+  if (isAtnaAuditXml(trimmed)) {
+    return "atna";
   }
   if (isVcfText(trimmed)) {
     return "vcf";

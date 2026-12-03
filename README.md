@@ -122,6 +122,9 @@ phiguard clean trio.ped --profile hipaa --mode date-shift -o trio.safe.ped
 # Clean GA4GH SAM clinical alignment files (@RG SM/LB/PU/CN/DT/DS, @PG CL, @CO & RG:Z tags) preserving coordinates, CIGARs, sequences & flags
 phiguard clean aligned.sam --profile hipaa --mode date-shift -o aligned.safe.sam
 
+# Clean IHE ATNA AuditMessage XML logs (EventDateTime, ActiveParticipant UserID/IP, AuditSource, ParticipantObjectID/Name & Base64 Query)
+phiguard clean atna-audit.xml --profile hipaa --mode date-shift -o atna-audit.safe.xml
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

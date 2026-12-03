@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.20.0");
+    expect(APP_VERSION).toBe("0.21.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2270,6 +2270,98 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("PAT-904");
       expect(cliOut).toContain("chr17\t43094464\t60\t150M");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies IHE ATNA AuditMessage XML preserving audit taxonomy & EventID codes (v0.21.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "atna");
+    expect(preset).toBeDefined();
+    const atnaXml = preset?.content ?? "";
+
+    expect(detectInputFormat(atnaXml)).toBe("atna");
+    const initialScan = scan(atnaXml, { profile: "hipaa" });
+    expect(initialScan.format).toBe("atna");
+    expect(initialScan.findings.some((f) => f.ruleId === "atna-event-datetime")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "atna-participant-object-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "atna-participant-query-b64")).toBe(true);
+
+    const shifted = deidentify(atnaXml, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "atna-unit-key",
+    });
+    expect(shifted.format).toBe("atna");
+    expect(shifted.output).not.toContain("dr.elena.vance@hospital.org");
+    expect(shifted.output).not.toContain("Dr. Elena Vance");
+    expect(shifted.output).not.toContain("10.24.88.19");
+    expect(shifted.output).not.toContain("Metro-General-EHR");
+    expect(shifted.output).not.toContain("PAT-77891");
+    expect(shifted.output).not.toContain("Sarah Connor");
+    expect(shifted.output).not.toContain("2026-04-18");
+    expect(shifted.output).toContain('EventActionCode="R"');
+    expect(shifted.output).toContain('EventOutcomeIndicator="0"');
+    expect(shifted.output).toContain('code="110112" codeSystemName="DCM" displayName="Query"');
+    expect(shifted.output).toContain('ParticipantObjectID="Patient/');
+
+    // Verify Base64 Query was decoded, scrubbed cleanly, and re-encoded without raw PAT-77891 or 1965-05-12
+    const queryMatch = shifted.output.match(
+      /<ParticipantObjectQuery>([^<]+)<\/ParticipantObjectQuery>/,
+    );
+    expect(queryMatch).not.toBeNull();
+    const decodedQuery = Buffer.from(queryMatch?.[1] ?? "", "base64").toString("utf-8");
+    expect(decodedQuery).not.toContain("PAT-77891");
+    expect(decodedQuery).not.toContain("1965-05-12");
+    expect(decodedQuery).toContain("/fhir/Patient/");
+
+    // MCP & CLI --format atna E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 121,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: atnaXml,
+          profile: "hipaa",
+          mode: "redact",
+          format: "atna",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("atna");
+    expect(mcpData.output).toContain('displayName="PIX Query"');
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-atna-"));
+    try {
+      const inFile = path.join(tmpDir, "audit.xml");
+      const outFile = path.join(tmpDir, "audit.safe.xml");
+      fs.writeFileSync(inFile, atnaXml, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "atna",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("Sarah Connor");
+      expect(cliOut).toContain('EventActionCode="R"');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
