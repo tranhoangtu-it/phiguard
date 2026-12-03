@@ -16,6 +16,7 @@ import { isE2bSafetyReport, processE2bSafetyReport } from "./e2b.js";
 import { isEdifactHealthcare, processEdifactHealthcare } from "./edifact.js";
 import { processFhirJson } from "./fhir.js";
 import { processHl7v2 } from "./hl7v2.js";
+import { isMafText, processMafText } from "./maf.js";
 import { isNcpdpScriptXml, processNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml, processCdiscOdmXml } from "./odm.js";
@@ -43,7 +44,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.23.0";
+export const APP_VERSION = "0.24.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -122,6 +123,11 @@ export {
   isEdifactHealthcare,
   processEdifactHealthcare,
 } from "./edifact.js";
+export {
+  SAMPLE_MAF,
+  isMafText,
+  processMafText,
+} from "./maf.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -332,6 +338,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "edifact") {
     const res = processEdifactHealthcare(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "maf") {
+    const res = processMafText(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

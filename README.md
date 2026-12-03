@@ -131,6 +131,9 @@ phiguard clean beacon-response.json --profile hipaa --mode date-shift -o beacon-
 # Clean UN/EDIFACT Healthcare EDI (MEDRPT/MEDREQ/MEDPID: PNA, DTM DOB >89 cap, ADR, COM, RFF MRN & cross-field FTX) preserving LOINC/ICD10/VAL clinical results
 phiguard clean medrpt-report.edi --profile hipaa --mode date-shift -o medrpt-report.safe.edi
 
+# Clean NCI GDC/TCGA Somatic MAF (.maf) tumor-normal genomics cohorts (#filedate, TCGA sample barcodes, Case_Submitter_ID, Birth_Date, Age > 89 & cross-field Clinical_Notes) preserving Hugo_Symbol, Chromosome, Start_Position & HGVSp
+phiguard clean cohort.maf --profile hipaa --mode date-shift -o cohort.safe.maf
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

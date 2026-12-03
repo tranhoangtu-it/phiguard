@@ -17,6 +17,7 @@ import { isDatasetJson } from "./dataset-json.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isE2bSafetyReport } from "./e2b.js";
 import { isEdifactHealthcare } from "./edifact.js";
+import { isMafText } from "./maf.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
 import { isCdiscOdmXml } from "./odm.js";
@@ -600,6 +601,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isSamText(trimmed)) {
     return "sam";
+  }
+  if (isMafText(trimmed)) {
+    return "maf";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

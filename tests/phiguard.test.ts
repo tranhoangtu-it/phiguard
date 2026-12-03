@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.23.0");
+    expect(APP_VERSION).toBe("0.24.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2558,6 +2558,95 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("EU-PAT-193402");
       expect(cliOut).toContain("ICD10:D50.9:Iron deficiency anemia");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies NCI GDC/TCGA somatic MAF cohorts preserving variants while capping >89 age (v0.24.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "maf");
+    expect(preset).toBeDefined();
+    const maf = preset?.content ?? "";
+
+    expect(detectInputFormat(maf)).toBe("maf");
+    const initialScan = scan(maf, { profile: "hipaa" });
+    expect(initialScan.format).toBe("maf");
+    expect(initialScan.findings.some((f) => f.ruleId === "maf-sample-barcode")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "maf-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "maf-header-date")).toBe(true);
+
+    const shifted = deidentify(maf, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "maf-unit-key",
+      referenceYear: 2026,
+    });
+    expect(shifted.format).toBe("maf");
+    expect(shifted.output).not.toContain("TCGA-AB-2805-01A-01D-0739-09");
+    expect(shifted.output).not.toContain("SUB-VANCE-1934");
+    expect(shifted.output).not.toContain("Elena Vance");
+    expect(shifted.output).not.toContain("1934-05-12");
+    expect(shifted.output).not.toContain("marcus.bell@oncology-center.org");
+    expect(shifted.output).not.toContain("617-555-0194");
+    expect(shifted.output).toContain("#version 2.4");
+    expect(shifted.output).toContain("1900-01-01\t90+");
+    expect(shifted.output).toContain("TP53\t7157");
+    expect(shifted.output).toContain("rs28934576");
+    expect(shifted.output).toContain("EGFR\t1956");
+
+    const redacted = deidentify(maf, { profile: "hipaa", mode: "redact" });
+    expect(scan(redacted.output, { profile: "hipaa" }).summary.score).toBe(100);
+
+    const mcpRes = handleMcpRequest(
+      {
+        jsonrpc: "2.0",
+        id: 240,
+        method: "tools/call",
+        params: {
+          name: "phiguard_deidentify",
+          arguments: {
+            content: maf,
+            profile: "hipaa",
+            mode: "redact",
+            format: "maf",
+          },
+        },
+      },
+      "0.24.0",
+    );
+    const mcpData = JSON.parse(
+      (mcpRes?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("maf");
+    expect(mcpData.output).toContain("TP53\t7157");
+    expect(mcpData.output).not.toContain("SUB-VANCE-1934");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-maf-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.maf");
+      const outFile = path.join(tmpDir, "cohort.safe.maf");
+      fs.writeFileSync(inFile, maf, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "maf",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("TCGA-AB-2805-01A-01D-0739-09");
+      expect(cliOut).toContain("rs121434568");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
