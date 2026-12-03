@@ -119,6 +119,9 @@ phiguard clean cohort.vcf --profile hipaa --mode date-shift -o cohort.safe.vcf
 # Clean PLINK / LINKAGE .ped/.fam clinical genetics pedigrees preserving parent-child linkage, sex, phenotypes & alleles
 phiguard clean trio.ped --profile hipaa --mode date-shift -o trio.safe.ped
 
+# Clean GA4GH SAM clinical alignment files (@RG SM/LB/PU/CN/DT/DS, @PG CL, @CO & RG:Z tags) preserving coordinates, CIGARs, sequences & flags
+phiguard clean aligned.sam --profile hipaa --mode date-shift -o aligned.safe.sam
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

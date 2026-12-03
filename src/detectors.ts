@@ -22,6 +22,7 @@ import { isOpenEhrComposition } from "./openehr.js";
 import { isPedText } from "./ped.js";
 import { isPhenopacketJson } from "./phenopacket.js";
 import { isRedcapJson } from "./redcap.js";
+import { isSamText } from "./sam.js";
 import type {
   DeidentifyMode,
   InputFormat,
@@ -584,6 +585,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isPedText(trimmed)) {
     return "ped";
+  }
+  if (isSamText(trimmed)) {
+    return "sam";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

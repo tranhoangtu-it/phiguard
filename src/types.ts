@@ -22,6 +22,7 @@ export type InputFormat =
   | "redcap"
   | "vcf"
   | "ped"
+  | "sam"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

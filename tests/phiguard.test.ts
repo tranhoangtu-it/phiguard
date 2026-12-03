@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.19.0");
+    expect(APP_VERSION).toBe("0.20.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -2178,6 +2178,98 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("PROBAND-801");
       expect(cliOut).toContain("\tC T");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies GA4GH SAM alignment files preserving genomic coordinates, CIGARs, sequences & RG linkage (v0.20.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "sam");
+    expect(preset).toBeDefined();
+    const samText = preset?.content ?? "";
+
+    expect(detectInputFormat(samText)).toBe("sam");
+    const initialScan = scan(samText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("sam");
+    expect(initialScan.findings.some((f) => f.ruleId === "sam-read-group-sample")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "sam-read-group-date")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "sam-read-group-center")).toBe(true);
+
+    const shifted = deidentify(samText, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "sam-unit-key",
+    });
+    expect(shifted.format).toBe("sam");
+    expect(shifted.output).not.toContain("PAT-904");
+    expect(shifted.output).not.toContain("RG-PT-904");
+    expect(shifted.output).not.toContain("St. Jude Genomics Lab");
+    expect(shifted.output).not.toContain("Dr. Elena Vance");
+    expect(shifted.output).not.toContain("evance@genomics.example.org");
+    expect(shifted.output).not.toContain("123-45-6789");
+    expect(shifted.output).not.toContain("DT:2026-04-12");
+    expect(shifted.output).toContain("@HD\tVN:1.6\tSO:coordinate");
+    expect(shifted.output).toContain("@SQ\tSN:chr17\tLN:83257441\tAS:GRCh38");
+    expect(shifted.output).toContain("PL:ILLUMINA");
+    expect(shifted.output).toContain("PI:320");
+    expect(shifted.output).toContain(
+      "READ001\t99\tchr17\t43094464\t60\t150M\t=\t43094610\t296\tACGTACGT\tFFFFFFFF\tNM:i:0\tRG:Z:",
+    );
+
+    // Verify referential RG:Z linkage matches @RG ID token
+    const rgHeader = shifted.output.split("\n").find((l) => l.startsWith("@RG\t")) ?? "";
+    const rgIdMatch = rgHeader.match(/\tID:([^\t]+)/);
+    expect(rgIdMatch).not.toBeNull();
+    const mappedRgId = rgIdMatch?.[1] ?? "";
+    expect(shifted.output).toContain(`\tRG:Z:${mappedRgId}`);
+
+    // MCP & CLI --format sam E2E check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 120,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: samText,
+          profile: "hipaa",
+          mode: "redact",
+          format: "sam",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("sam");
+    expect(mcpData.output).toContain("chr17\t43094464\t60\t150M");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-sam-"));
+    try {
+      const inFile = path.join(tmpDir, "aligned.sam");
+      const outFile = path.join(tmpDir, "aligned.safe.sam");
+      fs.writeFileSync(inFile, samText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "sam",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("PAT-904");
+      expect(cliOut).toContain("chr17\t43094464\t60\t150M");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
