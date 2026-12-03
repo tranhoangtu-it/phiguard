@@ -20,6 +20,7 @@ export type InputFormat =
   | "phenopacket"
   | "dataset-json"
   | "redcap"
+  | "vcf"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

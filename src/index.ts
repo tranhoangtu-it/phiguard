@@ -33,11 +33,12 @@ import type {
   TokenVaultData,
 } from "./types.js";
 import { TokenVault, reidentifyText } from "./vault.js";
+import { isVcfText, processVcfText } from "./vcf.js";
 import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.17.0";
+export const APP_VERSION = "0.18.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -86,6 +87,11 @@ export {
   isRedcapJson,
   processRedcapJson,
 } from "./redcap.js";
+export {
+  SAMPLE_VCF,
+  isVcfText,
+  processVcfText,
+} from "./vcf.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -242,6 +248,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "redcap") {
     const res = processRedcapJson(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "vcf") {
+    const res = processVcfText(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,

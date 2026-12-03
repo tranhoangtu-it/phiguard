@@ -113,6 +113,9 @@ phiguard clean ae.djson --profile hipaa --mode date-shift -o ae.safe.djson
 # Clean REDCap JSON flat and EAV clinical research exports preserving event arms & numeric measurements while capping ages > 89
 phiguard clean redcap-export.json --profile hipaa --mode date-shift -o redcap-export.safe.json
 
+# Clean GA4GH VCF v4.x genomic headers (##fileDate, ##SAMPLE, ##PEDIGREE, sample columns) while preserving variants & genotypes
+phiguard clean cohort.vcf --profile hipaa --mode date-shift -o cohort.safe.vcf
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

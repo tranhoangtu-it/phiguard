@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.17.0");
+    expect(APP_VERSION).toBe("0.18.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -1993,6 +1993,97 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("REDCAP-SUBJ-402");
       expect(cliOut).toContain("week4_arm_1");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies GA4GH VCF v4.x clinical headers preserving variants & genotypes (v0.18.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "vcf");
+    expect(preset).toBeDefined();
+    const vcfText = preset?.content ?? "";
+
+    expect(detectInputFormat(vcfText)).toBe("vcf");
+    const initialScan = scan(vcfText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("vcf");
+    expect(initialScan.findings.some((f) => f.ruleId === "vcf-file-date")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "vcf-sample-id")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "vcf-patient-name")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "vcf-age-over-89")).toBe(true);
+
+    const shifted = deidentify(vcfText, {
+      profile: "hipaa",
+      mode: "date-shift",
+      secret: "vcf-unit-key",
+    });
+    expect(shifted.format).toBe("vcf");
+    expect(shifted.output).toContain("##fileformat=VCFv4.2");
+    expect(shifted.output).toContain(
+      "chr17\t43094464\trs80357906\tC\tT\t99\tPASS\tDP=118\tGT:DP\t0/1:118\t0/0:95",
+    );
+    expect(shifted.output).not.toContain("VCF-SUBJ-804");
+    expect(shifted.output).not.toContain("PAT-801");
+    expect(shifted.output).not.toContain("Elena Rostova");
+    expect(shifted.output).not.toContain("MRN-884210");
+    expect(shifted.output).not.toContain("20260412");
+    expect(shifted.output).toContain("DOB=1900-01-01");
+    expect(shifted.output).toContain("Age=90+");
+
+    // Consistent pseudonym across ##SAMPLE, ##PEDIGREE, and #CHROM column headers
+    const sampleMatch = shifted.output.match(/##SAMPLE=<ID=([^,]+)/);
+    const chromLine = shifted.output.split("\n").find((l) => l.startsWith("#CHROM\t")) ?? "";
+    const cols = chromLine.split("\t");
+    expect(sampleMatch?.[1]).toBeDefined();
+    expect(cols[9]).toBe(sampleMatch?.[1]);
+
+    // MCP check
+    const mcpResp = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 118,
+      method: "tools/call",
+      params: {
+        name: "phiguard_deidentify",
+        arguments: {
+          content: vcfText,
+          profile: "hipaa",
+          mode: "redact",
+          format: "vcf",
+        },
+      },
+    });
+    const mcpData = JSON.parse(
+      (mcpResp?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "{}",
+    ) as { format: string; output: string };
+    expect(mcpData.format).toBe("vcf");
+    expect(mcpData.output).toContain("rs80357906");
+
+    // Compiled CLI E2E check
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-vcf-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.vcf");
+      const outFile = path.join(tmpDir, "cohort.safe.vcf");
+      fs.writeFileSync(inFile, vcfText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "vcf",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "redact",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("Elena Rostova");
+      expect(cliOut).toContain("chr17\t43094464\trs80357906");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

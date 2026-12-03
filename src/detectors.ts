@@ -31,6 +31,7 @@ import type {
   Severity,
 } from "./types.js";
 import type { TokenVault } from "./vault.js";
+import { isVcfText } from "./vcf.js";
 import { isX12Edi } from "./x12.js";
 
 interface InternalPhiRule extends PhiRule {
@@ -576,6 +577,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isCdaXml(trimmed)) {
     return "cda";
+  }
+  if (isVcfText(trimmed)) {
+    return "vcf";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";
