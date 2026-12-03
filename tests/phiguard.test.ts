@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.29.0");
+    expect(APP_VERSION).toBe("0.30.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -3022,6 +3022,68 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain("SPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPR");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies Sequence Ontology GFF3 (.gff3) annotations preserving TP53 & coordinates (v0.30.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "gff3");
+    expect(preset).toBeDefined();
+    const gff3Text = preset?.content ?? "";
+
+    expect(detectInputFormat(gff3Text)).toBe("gff3");
+    const initialScan = scan(gff3Text, { profile: "hipaa" });
+    expect(initialScan.format).toBe("gff3");
+    expect(initialScan.findings.some((f) => f.ruleId === "gff3-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "gff3-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "gff3-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(gff3Text, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("gff3");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("Nordic Precision Oncology Core");
+    expect(redacted.output).not.toContain("C:\\Users\\mbell");
+    expect(redacted.output).not.toContain("/Users/mbell");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain("chr17\tensembl\tgene\t7661779\t7687550");
+    expect(redacted.output).toContain("ID=gene:TP53;Name=TP53;Dbxref=HGNC:11998");
+    expect(redacted.output).toContain("ENST00000269305");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-gff3-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.gff3");
+      const outFile = path.join(tmpDir, "cohort.safe.gff3");
+      fs.writeFileSync(inFile, gff3Text, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "gff3",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain("Dbxref=HGNC:11998");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

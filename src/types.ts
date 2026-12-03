@@ -32,6 +32,7 @@ export type InputFormat =
   | "i2b2"
   | "sdrf"
   | "mzid"
+  | "gff3"
   | "csv";
 
 export type Severity = "critical" | "high" | "medium" | "low";

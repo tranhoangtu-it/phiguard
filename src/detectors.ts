@@ -18,6 +18,7 @@ import { isDatasetJson } from "./dataset-json.js";
 import { shiftDmyDate, shiftIsoDate } from "./date-shift.js";
 import { isE2bSafetyReport } from "./e2b.js";
 import { isEdifactHealthcare } from "./edifact.js";
+import { isGff3Text } from "./gff3.js";
 import { isI2b2PdoXml } from "./i2b2.js";
 import { isMafText } from "./maf.js";
 import { isMzIdentMlXml } from "./mzid.js";
@@ -624,6 +625,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isSdrfText(trimmed)) {
     return "sdrf";
+  }
+  if (isGff3Text(trimmed)) {
+    return "gff3";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

@@ -7,6 +7,7 @@ import {
   SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
+  SAMPLE_GFF3,
   SAMPLE_I2B2_PDO_XML,
   SAMPLE_MAF,
   SAMPLE_MZID_XML,
@@ -28,6 +29,7 @@ import {
   isDatasetJson,
   isE2bSafetyReport,
   isEdifactHealthcare,
+  isGff3Text,
   isI2b2PdoXml,
   isMafText,
   isMzIdentMlXml,
@@ -516,6 +518,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_MZID_XML,
   },
+  {
+    id: "gff3",
+    label: "Sequence Ontology GFF3 (.gff3)",
+    profile: "hipaa",
+    content: SAMPLE_GFF3,
+  },
 ];
 
 export {
@@ -526,6 +534,7 @@ export {
   SAMPLE_DATASET_JSON,
   SAMPLE_E2B_ICSR,
   SAMPLE_EDIFACT_MEDRPT,
+  SAMPLE_GFF3,
   SAMPLE_MAF,
   SAMPLE_MZID_XML,
   SAMPLE_MZTAB,
@@ -558,6 +567,7 @@ export {
   isRedcapJson,
   isSamText,
   isSdrfText,
+  isGff3Text,
   isMzIdentMlXml,
   isVcfText,
   isValidDea,
