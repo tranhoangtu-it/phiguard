@@ -32,6 +32,7 @@ export type InputFormat =
   | "i2b2"
   | "sdrf"
   | "mzid"
+  | "mzml"
   | "gff3"
   | "csv";
 

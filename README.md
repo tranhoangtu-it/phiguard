@@ -152,6 +152,9 @@ phiguard clean cohort.mzid --profile hipaa --mode redact -o cohort.safe.mzid
 # Clean Sequence Ontology GFF3 (.gff3) genomic annotations preserving coordinates, TP53 & Dbxref=HGNC:11998
 phiguard clean cohort.gff3 --profile hipaa --mode redact -o cohort.safe.gff3
 
+# Clean HUPO-PSI mzML (.mzML) mass spectrometry LC-MS/MS proteomics XML preserving MS1/MSn levels, selected ion m/z & binary spectra
+phiguard clean cohort.mzML --profile hipaa --mode redact -o cohort.safe.mzML
+
 # Batch-deidentify an entire directory of clinical files sharing a single TokenVault
 phiguard clean-dir ./clinical-fixtures -o ./clinical-safe --vault-out vault.json
 

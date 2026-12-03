@@ -22,6 +22,7 @@ import { isGff3Text } from "./gff3.js";
 import { isI2b2PdoXml } from "./i2b2.js";
 import { isMafText } from "./maf.js";
 import { isMzIdentMlXml } from "./mzid.js";
+import { isMzMlXml } from "./mzml.js";
 import { isMzTabText } from "./mztab.js";
 import { isNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson } from "./ndjson.js";
@@ -628,6 +629,9 @@ export function detectInputFormat(content: string): Exclude<InputFormat, "auto">
   }
   if (isGff3Text(trimmed)) {
     return "gff3";
+  }
+  if (isMzMlXml(trimmed)) {
+    return "mzml";
   }
   if (isClinicalCsv(trimmed)) {
     return "csv";

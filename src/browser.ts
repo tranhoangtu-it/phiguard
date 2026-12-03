@@ -11,6 +11,7 @@ import {
   SAMPLE_I2B2_PDO_XML,
   SAMPLE_MAF,
   SAMPLE_MZID_XML,
+  SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
   SAMPLE_OPENEHR_COMPOSITION,
   SAMPLE_PED,
@@ -33,6 +34,7 @@ import {
   isI2b2PdoXml,
   isMafText,
   isMzIdentMlXml,
+  isMzMlXml,
   isMzTabText,
   isNcpdpScriptXml,
   isOmopCdm,
@@ -524,6 +526,12 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     profile: "hipaa",
     content: SAMPLE_GFF3,
   },
+  {
+    id: "mzml",
+    label: "HUPO-PSI mzML Mass Spec (.mzML)",
+    profile: "hipaa",
+    content: SAMPLE_MZML_XML,
+  },
 ];
 
 export {
@@ -537,6 +545,7 @@ export {
   SAMPLE_GFF3,
   SAMPLE_MAF,
   SAMPLE_MZID_XML,
+  SAMPLE_MZML_XML,
   SAMPLE_MZTAB,
   SAMPLE_BIOC_XML,
   SAMPLE_I2B2_PDO_XML,
@@ -569,6 +578,7 @@ export {
   isSdrfText,
   isGff3Text,
   isMzIdentMlXml,
+  isMzMlXml,
   isVcfText,
   isValidDea,
   isValidJapanMyNumber,

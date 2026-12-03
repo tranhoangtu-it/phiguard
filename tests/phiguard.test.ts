@@ -776,7 +776,7 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
     expect(Math.round((highMs - lowMs) / 86_400_000)).toBe(4);
 
     expect(PLAYGROUND_PRESETS.some((p) => p.id === "hl7-cda")).toBe(true);
-    expect(APP_VERSION).toBe("0.30.0");
+    expect(APP_VERSION).toBe("0.31.0");
 
     const cliPath = path.resolve("dist/cli.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-cda-"));
@@ -3084,6 +3084,71 @@ describe("phiguard reporters, MCP JSON-RPC 2.0 & CLI integration", () => {
       const cliOut = fs.readFileSync(outFile, "utf-8");
       expect(cliOut).not.toContain("MRN-884120");
       expect(cliOut).toContain("Dbxref=HGNC:11998");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-detects and de-identifies HUPO-PSI mzML (.mzML) mass spectrometry XML preserving MSn spectra & ion m/z (v0.31.0)", () => {
+    const preset = PLAYGROUND_PRESETS.find((p) => p.id === "mzml");
+    expect(preset).toBeDefined();
+    const mzmlText = preset?.content ?? "";
+
+    expect(detectInputFormat(mzmlText)).toBe("mzml");
+    const initialScan = scan(mzmlText, { profile: "hipaa" });
+    expect(initialScan.format).toBe("mzml");
+    expect(initialScan.findings.some((f) => f.ruleId === "mzml-age-over-89")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mzml-local-file-path")).toBe(true);
+    expect(initialScan.findings.some((f) => f.ruleId === "mzml-cross-field-leak")).toBe(true);
+
+    const redacted = deidentify(mzmlText, {
+      profile: "hipaa",
+      mode: "redact",
+      referenceYear: 2026,
+    });
+    expect(redacted.format).toBe("mzml");
+    expect(redacted.output).not.toContain("Elena");
+    expect(redacted.output).not.toContain("Vance");
+    expect(redacted.output).not.toContain("Marcus");
+    expect(redacted.output).not.toContain("MRN-884120");
+    expect(redacted.output).not.toContain("Nordic Precision Proteomics Core");
+    expect(redacted.output).not.toContain("C:\\Users\\mbell");
+    expect(redacted.output).toContain("90+");
+    expect(redacted.output).toContain("1900-01-01");
+    expect(redacted.output).toContain(
+      '<cvParam cvRef="MS" accession="MS:1000511" name="ms level" value="2"/>',
+    );
+    expect(redacted.output).toContain(
+      '<cvParam cvRef="MS" accession="MS:1000744" name="selected ion m/z" value="610.285"/>',
+    );
+    expect(redacted.output).toContain("<binary>AAAAAAAAWUAAAAAAAABZQAAAAAAAAFlA</binary>");
+
+    const cliPath = path.resolve("dist/cli.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "phiguard-mzml-"));
+    try {
+      const inFile = path.join(tmpDir, "cohort.mzml");
+      const outFile = path.join(tmpDir, "cohort.safe.mzml");
+      fs.writeFileSync(inFile, mzmlText, "utf-8");
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          "clean",
+          inFile,
+          "--format",
+          "mzml",
+          "--profile",
+          "hipaa",
+          "--mode",
+          "pseudonymize",
+          "-o",
+          outFile,
+        ],
+        { encoding: "utf-8" },
+      );
+      const cliOut = fs.readFileSync(outFile, "utf-8");
+      expect(cliOut).not.toContain("MRN-884120");
+      expect(cliOut).toContain('accession="MS:1000744"');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

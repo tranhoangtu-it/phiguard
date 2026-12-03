@@ -21,6 +21,7 @@ import { processHl7v2 } from "./hl7v2.js";
 import { isI2b2PdoXml, processI2b2PdoXml } from "./i2b2.js";
 import { isMafText, processMafText } from "./maf.js";
 import { isMzIdentMlXml, processMzIdentMlXml } from "./mzid.js";
+import { isMzMlXml, processMzMlXml } from "./mzml.js";
 import { isMzTabText, processMzTabText } from "./mztab.js";
 import { isNcpdpScriptXml, processNcpdpScriptXml } from "./ncpdp.js";
 import { isFhirNdjson, processFhirNdjson } from "./ndjson.js";
@@ -50,7 +51,7 @@ import { processVnXml4750 } from "./vn-xml4750.js";
 import { isX12Edi, processX12Edi } from "./x12.js";
 
 export const APP_NAME = "phiguard";
-export const APP_VERSION = "0.30.0";
+export const APP_VERSION = "0.31.0";
 
 export * from "./types.js";
 export * from "./checksums.js";
@@ -164,6 +165,11 @@ export {
   isGff3Text,
   processGff3Text,
 } from "./gff3.js";
+export {
+  SAMPLE_MZML_XML,
+  isMzMlXml,
+  processMzMlXml,
+} from "./mzml.js";
 export {
   formatComplianceBadgeMarkdown,
   formatComplianceBadgeUrl,
@@ -437,6 +443,15 @@ export function deidentify(input: string, options: DeidentifyOptions = {}): Deid
     findings = res.findings;
   } else if (format === "gff3") {
     const res = processGff3Text(input, profile, mode, secret, vault, {
+      subjectId: options.subjectId,
+      shiftDays: options.shiftDays,
+      referenceYear,
+      capAgeOver89,
+    });
+    output = res.output;
+    findings = res.findings;
+  } else if (format === "mzml") {
+    const res = processMzMlXml(input, profile, mode, secret, vault, {
       subjectId: options.subjectId,
       shiftDays: options.shiftDays,
       referenceYear,
